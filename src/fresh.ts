@@ -9,7 +9,8 @@ export async function keepFresh() {
   let stale = false
   let controlled = !!sw.controller
   const apply = () => {
-    const typing = /^#\/(new|edit|admin)/.test(location.hash) || !!document.activeElement?.matches('input, textarea')
+    const field = document.activeElement as HTMLInputElement | null
+    const typing = /^#\/(new|edit|admin)/.test(location.hash) || (!!field?.matches('input, textarea') && field.value !== '')
     if (stale && !typing) location.reload()
   }
   sw.addEventListener('controllerchange', () => {
