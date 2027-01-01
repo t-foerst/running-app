@@ -30,6 +30,7 @@ class HealthSyncPlugin : Plugin() {
             if (call != null) answer(call)
         }
         SyncWorker.schedule(context)
+        UpdateWorker.schedule(context)
     }
 
     override fun handleOnDestroy() = scope.cancel()
@@ -74,7 +75,7 @@ class HealthSyncPlugin : Plugin() {
 
     @PluginMethod
     fun setPerson(call: PluginCall) {
-        Syncer.setPerson(context, call.getString("person").orEmpty())
+        Syncer.setPerson(context, call.getString("person").orEmpty(), call.getString("password").orEmpty())
         call.resolve()
     }
 

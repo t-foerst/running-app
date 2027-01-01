@@ -18,6 +18,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -58,7 +59,8 @@ object Syncer {
         if (has(client, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)) add(HISTORY)
     }
 
-    fun setPerson(ctx: Context, person: String) {
+    fun setPerson(ctx: Context, person: String, password: String) {
+        prefs(ctx).edit { putString("password", password) }
         if (prefs(ctx).getString("person", "") == person) return
         prefs(ctx).edit { putString("person", person); putBoolean("pendingFull", true); remove("lastError"); putLong("lastSync", 0) }
         sent(ctx).edit { clear() }
@@ -77,6 +79,11 @@ object Syncer {
             throw IllegalStateException("Keine Verbindung zur Datenbank.")
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FirebaseFirestoreException) {
+            val denied = e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+            val text = if (denied) "Zugriff abgelehnt. Wurde das Gruppenpasswort geändert?" else e.message ?: e.code.name
+            prefs(ctx).edit { putString("lastError", text); if (denied) remove("joined") }
+            throw IllegalStateException(text, e)
         } catch (e: Exception) {
             prefs(ctx).edit { putString("lastError", e.message ?: e.javaClass.simpleName) }
             throw e
@@ -107,10 +114,7 @@ object Syncer {
                     it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL
             }
 
-        withTimeout(60_000) {
-            val auth = FirebaseAuth.getInstance()
-            if (auth.currentUser == null) auth.signInAnonymously().await()
-        }
+        join(prefs)
 
         val current = HashSet<String>()
         val queue = ArrayList<Triple<String, String, Map<String, Any?>>>()
@@ -156,6 +160,18 @@ object Syncer {
         prefs.edit {
             putBoolean("pendingFull", false)
             putInt("skipped", skipped)
+        }
+    }
+
+    /** Der native Teil hat eine eigene anonyme Anmeldung und muss sich selbst ausweisen */
+    private suspend fun join(prefs: android.content.SharedPreferences) = withTimeout(60_000) {
+        val auth = FirebaseAuth.getInstance()
+        val uid = (auth.currentUser ?: auth.signInAnonymously().await().user!!).uid
+        val password = prefs.getString("password", "").orEmpty()
+        check(password.isNotEmpty()) { "Bitte zuerst das Gruppenpasswort eingeben." }
+        if (prefs.getString("joined", "") != "$uid|$password") {
+            FirebaseFirestore.getInstance().collection("members").document(uid).set(mapOf("password" to password)).await()
+            prefs.edit { putString("joined", "$uid|$password") }
         }
     }
 

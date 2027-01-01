@@ -1,0 +1,89 @@
+# Jeder Push auf main: testen, Web + Regeln veröffentlichen, signierte APK als Release.
+# Die installierten Apps finden das Release selbst (Updater.kt).
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FIREBASE: npx -y firebase-tools@16.0.1 --project running-587cf --non-interactive
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 25 } # für den Firestore-Emulator
+      - run: npm ci
+      - run: npm test
+      - run: $FIREBASE emulators:exec --only firestore,auth "node tests/rules.mjs"
+
+  web:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # Anmeldung bei Google ohne gespeicherten Schlüssel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/273238617509/locations/global/workloadIdentityPools/github/providers/running-app
+          service_account: github-deploy@running-587cf.iam.gserviceaccount.com
+      - run: $FIREBASE deploy --only hosting,firestore:rules
+
+  android:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # Release anlegen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: npm ci
+      - name: Signaturschlüssel bereitlegen
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p secrets
+          echo "$KEYSTORE" | base64 -d > secrets/release.jks
+          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=lauffreunde\n' "$PASSWORD" > secrets/keystore.properties
+      - name: Version festlegen
+        run: |
+          echo "VERSION_CODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=1.1.${{ github.run_number }}" >> "$GITHUB_ENV"
+      - run: scripts/apk.sh
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION_NAME/lauffreunde.apk"
+          printf '{"code":%s,"name":"%s","apk":"%s"}\n' "$VERSION_CODE" "$VERSION_NAME" "$url" > version.json
+          gh release create "v$VERSION_NAME" lauffreunde.apk version.json --target "$GITHUB_SHA" --title "Lauffreunde $VERSION_NAME" --generate-notes

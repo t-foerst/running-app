@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { DEFAULT_BADGES, describe, evaluate, METRIC, RECORD, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
-import { adminLogin, adminLogout, deleteBadge, newBadgeId, removePerson, renamePerson, saveBadge } from '../db'
+import { adminLogin, adminLogout, deleteBadge, getAccess, isDenied, newBadgeId, normPassword, removePerson, renamePerson, saveAccess, saveBadge, type Access } from '../db'
 import { fmtClock, fmtTime, normName, parseTime, type Person } from '../model'
 import { Avatar, back, ConfirmButton, Field, go, Page, parseNum, useData } from '../ui'
 import { Coin } from './Badges'
@@ -59,7 +59,39 @@ function Overview({ onLogout }: { onLogout: () => void }) {
       )}
       <h2>Personen</h2>
       <ul className="admin-list">{people.map((p) => <PersonRow key={p.id} p={p} />)}</ul>
+      <h2>Passwörter</h2>
+      <Passwords onDenied={onLogout} />
     </Page>
+  )
+}
+
+function Passwords({ onDenied }: { onDenied: () => void }) {
+  const { toast, changeGroup } = useData()
+  const [a, setA] = useState<Access | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    getAccess().then(setA, (e) => (isDenied(e) ? onDenied() : setErr('Passwörter sind nur online zu sehen.')))
+  }, [])
+  if (!a) return <p className="muted">{err || 'Lade …'}</p>
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    const next = { group: normPassword(a.group), admin: a.admin.trim() }
+    if (next.group.length < 12) return setErr('Das Gruppenpasswort braucht mindestens 12 Zeichen, am besten mehrere Wörter.')
+    if (next.admin.length < 4) return setErr('Das Admin-Passwort braucht mindestens 4 Zeichen.')
+    if (!navigator.onLine) return setErr('Dafür musst du online sein.')
+    setBusy(true); setErr('')
+    try { await saveAccess(next); setA(next); changeGroup(next.group); toast('Passwörter gespeichert.') } catch (x) { setErr((x as Error).message) }
+    setBusy(false)
+  }
+  const on = (k: keyof Access) => (e: { target: { value: string } }) => { setErr(''); setA({ ...a, [k]: e.target.value }) }
+  return (
+    <form className="form" onSubmit={save}>
+      <Field label="Gruppenpasswort" hint="Nach einer Änderung muss jeder auf jedem Gerät das neue eingeben."><input value={a.group} onChange={on('group')} autoCapitalize="none" autoComplete="off" /></Field>
+      <Field label="Admin-Passwort"><input value={a.admin} onChange={on('admin')} autoCapitalize="none" autoComplete="off" /></Field>
+      {err && <p className="error" role="alert">{err}</p>}
+      <button className="btn" disabled={busy}>Passwörter speichern</button>
+    </form>
   )
 }
 

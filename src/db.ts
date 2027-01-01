@@ -3,7 +3,7 @@ import { connectAuthEmulator, indexedDBLocalPersistence, browserLocalPersistence
 import {
   arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocsFromCache,
   initializeFirestore, onSnapshot, persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc,
-  Timestamp, updateDoc, where, CACHE_SIZE_UNLIMITED, type DocumentData, type DocumentSnapshot,
+  Timestamp, updateDoc, where, writeBatch, CACHE_SIZE_UNLIMITED, type DocumentData, type DocumentSnapshot,
 } from 'firebase/firestore'
 import type { Badge } from './badges'
 import { normName, type Person, type Run } from './model'
@@ -116,16 +116,36 @@ export const toggleKudos = (r: Run, me: string) =>
     updatedAt: serverTimestamp(),
   })
 
-// ---------- Admin ----------
-export async function adminLogin(password: string): Promise<boolean> {
+// ---------- Zugang ----------
+export const isDenied = (e: unknown) => (e as { code?: string }).code === 'permission-denied'
+/** Großschreibung und Leerzeichen sollen beim Gruppenpasswort egal sein */
+export const normPassword = (s: string) => s.trim().toLowerCase().replace(/[\s-]+/g, '-')
+
+/** Passwort hinterlegen; die Firestore-Regeln lehnen ein falsches ab */
+async function present(where: 'members' | 'admins', password: string): Promise<boolean> {
   const uid = await ready
   try {
-    await setDoc(doc(db, 'admins', uid), { password })
+    await setDoc(doc(db, where, uid), { password })
     return true
   } catch (e) {
-    if ((e as { code?: string }).code === 'permission-denied') return false
+    if (isDenied(e)) return false
     throw e
   }
+}
+export const joinGroup = (password: string) => present('members', password)
+
+// ---------- Admin ----------
+export const adminLogin = (password: string) => present('admins', password)
+export interface Access { group: string; admin: string }
+export const getAccess = async () => (await getDoc(doc(db, 'config', 'access'))).data() as Access
+/** Neue Passwörter setzen und das eigene Gerät im selben Zug angemeldet lassen */
+export async function saveAccess(a: Access) {
+  const uid = await ready
+  const batch = writeBatch(db)
+  batch.set(doc(db, 'config', 'access'), a)
+  batch.set(doc(db, 'members', uid), { password: a.group })
+  batch.set(doc(db, 'admins', uid), { password: a.admin })
+  await batch.commit()
 }
 export const adminLogout = async () => deleteDoc(doc(db, 'admins', await ready))
 export const newBadgeId = () => doc(badges).id

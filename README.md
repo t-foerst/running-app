@@ -5,7 +5,9 @@ und dieselbe Oberfläche als PWA (Läufe von Hand eintragen). Daten liegen in Fi
 (`running-587cf`, Firestore in Frankfurt).
 
 - Web/PWA: <https://running-587cf.web.app>
-- Android: `npm run apk` erzeugt `lauffreunde.apk` zum Verschicken
+- Android: [lauffreunde.apk](https://github.com/t-foerst/running-app/releases/latest/download/lauffreunde.apk), aktualisiert sich danach selbst
+
+Für beides braucht man das Gruppenpasswort.
 
 ## Aufbau
 
@@ -15,7 +17,8 @@ und dieselbe Oberfläche als PWA (Läufe von Hand eintragen). Daten liegen in Fi
 | `src/model.ts`, `src/badges.ts` | Statistik und Abzeichen-Regeln, reine Funktionen mit Tests |
 | `src/db.ts` | Firestore-Zugriff |
 | `android/app/src/main/java/` | Kotlin: Health Connect lesen, stündlicher Hintergrund-Abgleich |
-| `firestore.rules` | Zugriffsregeln, darin auch das Admin-Passwort |
+| `firestore.rules`, `tests/rules.mjs` | Zugriffsregeln und ihre Tests |
+| `.github/workflows/release.yml` | Testen, Veröffentlichen, APK-Release |
 
 Punkte und Abzeichen werden nirgends gespeichert, sondern aus Läufen und Regeln berechnet.
 Änderungen im Admin-Bereich wirken deshalb sofort und rückwirkend.
@@ -26,13 +29,23 @@ Punkte und Abzeichen werden nirgends gespeichert, sondern aus Läufen und Regeln
 npm install
 npm run dev      # lokal entwickeln (arbeitet auf der echten Datenbank!)
 npm test
-npm run deploy   # Tests, Build, Web + Regeln veröffentlichen (nutzt die gcloud-Anmeldung)
+npm run deploy   # von Hand veröffentlichen (nutzt die gcloud-Anmeldung), normal macht das die Pipeline
 npm run apk      # signierte APK bauen; "npm run apk debug" für den Debug-Build
 ```
 
 Der APK-Build erwartet JDK 21 in `~/.local/opt/jdk-21` und das Android-SDK in `~/Android/Sdk`
-(oder `JAVA_HOME`/`ANDROID_HOME`). Die Oberfläche steckt in der APK: Nach Änderungen braucht
-das Web ein `deploy` und die App eine neue APK. Abzeichen sind Daten und brauchen beides nicht.
+(oder `JAVA_HOME`/`ANDROID_HOME`).
+
+## Pipeline und Updates
+
+Jeder Push auf `main` (außer reinen Markdown-Änderungen) testet, veröffentlicht Web und Regeln und
+legt ein GitHub-Release mit signierter APK und `version.json` an. Die App sucht alle 6 Stunden nach
+einem neueren Release und installiert es, solange sie nicht offen ist; ab Android 12 ohne Nachfrage.
+Dafür muss man ihr einmal erlauben, Apps zu installieren. Ist sie offen, zeigt sie einen Hinweis.
+
+Bei Google meldet sich die Pipeline per Workload Identity Federation an (Dienstkonto
+`github-deploy`, nur für `main` dieses Repos). Als GitHub-Secrets liegen nur `ANDROID_KEYSTORE`
+(Base64) und `ANDROID_KEYSTORE_PASSWORD`.
 
 ## Signaturschlüssel
 
@@ -53,7 +66,11 @@ installierte Apps nicht mehr aktualisieren, alle müssten neu installieren.
 
 ## Sicherheit
 
-Es gibt absichtlich keine echten Konten. Wer die Adresse kennt, kann alles sehen und unter jedem
-Namen eintragen. Nur Abzeichen sowie Umbenennen/Entfernen von Personen sind serverseitig an das
-Admin-Passwort gebunden. Passwort ändern: in `firestore.rules`, dann `npm run deploy`, und in der
-Firebase-Konsole die Sammlung `admins` leeren, damit sich alle neu anmelden müssen.
+Ohne das Gruppenpasswort gibt Firestore nichts heraus, auch nicht an selbstgeschriebene Clients:
+Die Regeln vergleichen bei jedem Zugriff, was das Gerät hinterlegt hat, mit dem aktuellen Passwort
+in `config/access`. Gruppen- und Admin-Passwort stehen nur dort und werden im Admin-Bereich geändert;
+danach müssen alle Geräte das neue eingeben.
+
+Grenzen: Firestore bremst kein Durchprobieren, das Gruppenpasswort muss also lang sein. Bereits
+geladene Daten bleiben auf einem ausgesperrten Gerät gespeichert. Innerhalb der Gruppe kann jeder
+unter jedem Namen eintragen.

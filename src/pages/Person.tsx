@@ -6,6 +6,7 @@ import { Page, useData } from '../ui'
 import { Coin } from './Badges'
 import { RunCard } from './Feed'
 import { HealthCard } from './Health'
+import { UpdateCard } from './Update'
 
 const EMOJIS = ['', '🦊', '🐢', '🐇', '🦄', '🐻', '🐸', '🦅', '🐆', '🦔', '🐧', '🦖', '🐙', '🌵', '🍕', '🥨', '🚀', '👻']
 
@@ -75,6 +76,7 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
 
       {own && (
         <section className="settings">
+          <UpdateCard />
           <h2>Dein Bild</h2>
           <div className="chips">
             {EMOJIS.map((e) => <button key={e} className="chip" aria-pressed={p.emoji === e} aria-label={e || 'Anfangsbuchstabe'} onClick={() => write(setEmoji(id, e))}>{e || p.name[0].toUpperCase()}</button>)}

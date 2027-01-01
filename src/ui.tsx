@@ -11,6 +11,8 @@ export interface Data {
   badges: Badge[]
   score: Scoreboard
   logout: () => void
+  /** Neues Gruppenpasswort für dieses Gerät merken */
+  changeGroup: (password: string) => void
   toast: (msg: string) => void
   /** Schreibvorgang starten; Fehler landen als Hinweis beim Nutzer */
   write: (p: Promise<unknown>, done?: string) => void

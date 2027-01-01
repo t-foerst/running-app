@@ -15,9 +15,9 @@ android {
         applicationId "de.lauffreunde.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Stunden seit 1970: steigt von selbst, damit jede neue APK als Update durchgeht
-        versionCode((System.currentTimeMillis() / 3600000L) as int)
-        versionName pkg.version
+        // Minuten seit 1970: steigt von selbst, damit jede neue APK als Update durchgeht
+        versionCode((System.getenv('VERSION_CODE') ?: System.currentTimeMillis().intdiv(60000L)) as int)
+        versionName System.getenv('VERSION_NAME') ?: pkg.version
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }

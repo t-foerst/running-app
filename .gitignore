@@ -5,3 +5,4 @@ dist/
 # Signaturschlüssel der Android-App: niemals committen, aber sichern!
 secrets/
 *.apk
+gha-creds-*.json

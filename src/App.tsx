@@ -1,7 +1,7 @@
 import { App as CapApp } from '@capacitor/app'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { scoreboard, type Badge } from './badges'
-import { joinAs, ready, watchBadges, watchPeople, watchRuns } from './db'
+import { isDenied, joinAs, joinGroup, normPassword, ready, watchBadges, watchPeople, watchRuns } from './db'
 import { normName, type Person, type Run } from './model'
 import { health, isApp } from './native'
 import { Admin } from './pages/Admin'
@@ -14,6 +14,7 @@ import { Avatar, Ctx, go, useData, useRoute, type Data } from './ui'
 
 export function App() {
   const [me, setMe] = useState(() => localStorage.getItem('me') ?? '')
+  const [group, setGroup] = useState(() => localStorage.getItem('group') ?? '') // Gruppenpasswort
   const [people, setPeople] = useState<Person[] | null>(null)
   const [online, setOnline] = useState(false) // Personenliste ist vom Server bestätigt
   const [runs, setRuns] = useState<Run[]>([])
@@ -21,10 +22,24 @@ export function App() {
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
 
+  const changeGroup = (pw: string) => {
+    if (pw) localStorage.setItem('group', pw)
+    else localStorage.removeItem('group')
+    setGroup(pw)
+  }
+
   useEffect(() => {
+    if (!group) return
+    setError('')
     const stops: (() => void)[] = []
     let gone = false
-    const fail = (e: Error) => setError(e.message)
+    // Abgelehnt heißt: Das Gruppenpasswort wurde geändert
+    const fail = (e: Error) => {
+      if (gone) return
+      if (!isDenied(e)) return setError(e.message)
+      setOnline(false)
+      changeGroup('')
+    }
     ready.then(() => {
       if (gone) return
       stops.push(
@@ -34,18 +49,18 @@ export function App() {
       )
     }, fail)
     return () => { gone = true; stops.forEach((s) => s()) }
-  }, [])
+  }, [group])
 
   // Android: Person an den Hintergrund-Abgleich melden und bei jedem Öffnen abgleichen
   useEffect(() => {
     if (!isApp) return
     const sync = () => {
-      if (me && document.visibilityState === 'visible') void health.sync({}).catch(() => {})
+      if (me && group && document.visibilityState === 'visible') void health.sync({}).catch(() => {})
     }
-    void health.setPerson({ person: me }).then(sync)
+    void health.setPerson({ person: me, password: group }).then(sync)
     document.addEventListener('visibilitychange', sync)
     return () => document.removeEventListener('visibilitychange', sync)
-  }, [me])
+  }, [me, group])
 
   useEffect(() => {
     if (!isApp) return
@@ -77,7 +92,7 @@ export function App() {
     for (const r of visible) runsOf.get(r.person)!.push(r)
     return {
       me, people: list, person: (id) => byId.get(id), runs: visible, runsOf, badges,
-      score: scoreboard(badges, runsOf), logout, toast: setMsg,
+      changeGroup, score: scoreboard(badges, runsOf), logout, toast: setMsg,
       write: (p, done) => {
         if (done) setMsg(navigator.onLine ? done : done + ' Wird übertragen, sobald du online bist.')
         p.catch((e: Error) => setMsg('Nicht gespeichert: ' + e.message))
@@ -85,6 +100,7 @@ export function App() {
     }
   }, [me, people, runs, badges])
 
+  if (!group) return <Gate onDone={changeGroup} />
   if (error && !people) return <Splash><p>Keine Verbindung zur Datenbank.</p><p className="muted">{error}</p><button className="btn" onClick={() => location.reload()}>Nochmal versuchen</button></Splash>
   if (!people || (me && !known)) return <Splash><p className="muted">Lade Läufe …</p></Splash>
   if (!me) return <Login people={people} online={online} onDone={login} />
@@ -133,6 +149,36 @@ function Routes() {
 const Splash = ({ children }: { children: ReactNode }) => (
   <main className="splash"><img src="/icon.svg" alt="" width="88" height="88" />{children}</main>
 )
+
+function Gate({ onDone }: { onDone: (password: string) => void }) {
+  const [pw, setPw] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!navigator.onLine) return setErr('Dafür musst du online sein.')
+    setBusy(true); setErr('')
+    try {
+      const p = normPassword(pw)
+      if (await joinGroup(p)) return onDone(p)
+      setErr('Das Passwort stimmt nicht.')
+    } catch (x) { setErr((x as Error).message) }
+    setBusy(false)
+  }
+  return (
+    <main className="login">
+      <div className="bib">
+        <span className="bib-event">Lauffreunde</span>
+        <form onSubmit={submit}>
+          <label htmlFor="group">Gruppenpasswort</label>
+          <input id="group" value={pw} onChange={(e) => { setErr(''); setPw(e.target.value) }} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus />
+          <button className="btn primary" disabled={!pw.trim() || busy}>Weiter</button>
+          {err ? <p className="error" role="alert">{err}</p> : <p className="muted">Bekommst du von der Laufgruppe. Einmal pro Gerät nötig.</p>}
+        </form>
+      </div>
+    </main>
+  )
+}
 
 function Login({ people, online, onDone }: { people: Person[]; online: boolean; onDone: (id: string) => void }) {
   const [name, setName] = useState('')

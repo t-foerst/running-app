@@ -3,6 +3,7 @@ import { toggleKudos } from '../db'
 import { dayNo, fmtClock, fmtDay, fmtKm, fmtTime, inPeriod, minuteOfDay, sum, type Run } from '../model'
 import { health, isApp } from '../native'
 import { Avatar, Page, useData } from '../ui'
+import { UpdateCard } from './Update'
 
 export function Feed() {
   const { runs, runsOf, me } = useData()
@@ -20,6 +21,7 @@ export function Feed() {
         <div><strong>{fmtKm(sum(week, (r) => r.dist))}</strong><span>km zusammen diese Woche</span></div>
         <div><strong>{fmtKm(sum(mine, (r) => r.dist))}</strong><span>km davon von dir</span></div>
       </section>
+      <UpdateCard compact />
       {connect && (
         <a className="notice" href="#/me"><b>Health Connect verbinden</b><span>Dann landen deine Läufe von selbst hier.</span></a>
       )}

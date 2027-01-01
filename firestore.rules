@@ -1,25 +1,43 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
-    // Jedes Gerät meldet sich anonym an. Das ist kein echter Zugriffsschutz
-    // (wer die Adresse kennt, kommt rein), sondern hält nur Zufallszugriffe ab.
+    // Jedes Gerät meldet sich anonym an und weist sich einmal mit dem Gruppenpasswort aus,
+    // indem es das Passwort in sein eigenes members-Dokument schreibt. Verglichen wird bei
+    // jedem Zugriff mit dem aktuellen Passwort: Nach einer Änderung sind alte Geräte draußen.
+    // Die Passwörter stehen nur in config/access, nicht in diesem (öffentlichen) Repo.
     function signedIn() { return request.auth != null; }
+    function access() { return get(/databases/$(db)/documents/config/access).data; }
+    function newAccess() { return getAfter(/databases/$(db)/documents/config/access).data; }
+    function entry(col) { return /databases/$(db)/documents/$(col)/$(request.auth.uid); }
+    function isMember() {
+      return signedIn() && exists(entry('members')) && get(entry('members')).data.password == access().group;
+    }
     function isAdmin() {
-      return signedIn() && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
+      return isMember() && exists(entry('admins')) && get(entry('admins')).data.password == access().admin;
+    }
+    function ownPassword(uid) {
+      return signedIn() && uid == request.auth.uid && request.resource.data.keys().hasOnly(['password']);
     }
 
-    // Admin wird ein Gerät, indem es das richtige Passwort hierher schreibt.
+    match /config/access {
+      allow get: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['group', 'admin'])
+        && request.resource.data.group is string && request.resource.data.group.size() >= 12
+        && request.resource.data.admin is string && request.resource.data.admin.size() >= 4;
+    }
+    match /members/{uid} {
+      allow create, update: if ownPassword(uid) && request.resource.data.password == newAccess().group;
+    }
     match /admins/{uid} {
-      allow create, update: if signedIn() && uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['password'])
-        && request.resource.data.password == 'saas';
+      allow create, update: if ownPassword(uid) && isMember() && request.resource.data.password == newAccess().admin;
       allow delete: if signedIn() && uid == request.auth.uid;
     }
 
     match /people/{id} {
-      allow read: if signedIn();
-      allow create: if signedIn() && validPerson();
-      allow update: if signedIn() && validPerson() && (isAdmin()
+      allow read: if isMember();
+      allow create: if isMember() && validPerson();
+      allow update: if isMember() && validPerson() && (isAdmin()
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emoji']));
     }
     function validPerson() {
@@ -31,10 +49,10 @@ service cloud.firestore {
     // Läufe werden nie wirklich gelöscht, sondern nur markiert (deleted/gone).
     // updatedAt muss die Serverzeit sein: darauf beruht der sparsame Abgleich der Clients.
     match /runs/{id} {
-      allow read: if signedIn();
-      allow create: if signedIn() && validRun()
+      allow read: if isMember();
+      allow create: if isMember() && validRun()
         && exists(/databases/$(db)/documents/people/$(request.resource.data.person));
-      allow update: if signedIn() && validRun()
+      allow update: if isMember() && validRun()
         && request.resource.data.person == resource.data.person
         && request.resource.data.source == resource.data.source;
     }
@@ -51,7 +69,7 @@ service cloud.firestore {
     }
 
     match /badges/{id} {
-      allow read: if signedIn();
+      allow read: if isMember();
       allow write: if isAdmin();
     }
   }
