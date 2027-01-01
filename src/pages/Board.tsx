@@ -1,15 +1,16 @@
 import { useState } from 'react'
-import { dayStreak, fastest, fmtKm, fmtTime, inPeriod, sum, type Period, type Run } from '../model'
+import { dayStreak, fastest, fmtKm, fmtTime, inPeriod, sum, YEAR, type Period, type Run } from '../model'
+import { ChallengeLink } from './Final'
 import { Avatar, Page, Segments, useData } from '../ui'
 
 type By = 'points' | 'dist' | 'count' | 'streak' | '5' | '10'
 const OPTIONS: [By, string][] = [['points', 'Punkte'], ['dist', 'Kilometer'], ['count', 'Läufe'], ['streak', 'Tagesserie'], ['5', '5 km'], ['10', '10 km']]
-const PERIODS: [Period, string][] = [['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['all', 'Immer']]
+const PERIODS: [Period, string][] = [['week', 'Woche'], ['month', 'Monat'], ['all', 'Ganz ' + YEAR]]
 
 export function Board() {
   const { people, runsOf, score, me } = useData()
   const [by, setBy] = useState<By>('points')
-  const [period, setPeriod] = useState<Period>('month')
+  const [period, setPeriod] = useState<Period>('all')
   const timeless = by === 'points' || by === 'streak'
 
   const rate = (runs: Run[], id: string): { v: number; text: string; unit: string } | null => {
@@ -27,6 +28,7 @@ export function Board() {
   const max = rows[0]?.r?.v || 1
   return (
     <Page title="Rangliste">
+      <ChallengeLink />
       <Segments label="Wertung" value={by} options={OPTIONS} onChange={setBy} />
       {!timeless && <Segments label="Zeitraum" value={period} options={PERIODS} onChange={setPeriod} />}
       {by === 'streak' && <p className="muted">Tage in Folge, Stand heute.</p>}

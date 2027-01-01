@@ -188,7 +188,7 @@ export function scoreboard(badges: Badge[], all: Map<string, Run[]>): Scoreboard
 const num = (n: number) => n.toLocaleString('de-DE')
 export const METRIC: Record<Metric, string> = { km: 'km', runs: 'Läufe', minutes: 'Minuten', elev: 'Höhenmeter', days: 'Lauftage' }
 export const WINDOW: Record<Window, string> = {
-  run: 'in einem Lauf', day: 'an einem Tag', week: 'in einer Woche', month: 'in einem Monat', year: 'in einem Jahr', all: 'insgesamt',
+  run: 'in einem Lauf', day: 'an einem Tag', week: 'in einer Woche', month: 'in einem Monat', year: 'im ganzen Jahr', all: 'insgesamt',
 }
 export const RECORD: Record<RecordKind, string> = {
   fastest: 'Schnellste Zeit über eine Strecke', longest: 'Längster Lauf', climb: 'Meiste Höhenmeter in einem Lauf',

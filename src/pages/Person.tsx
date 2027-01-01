@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { setEmoji } from '../db'
-import { DISTANCES, dayDate, fastest, fmtDay, dayNo, fmtHours, fmtKm, fmtTime, inPeriod, personStats, sum, weekStart, WEEKDAYS } from '../model'
+import { DISTANCES, dayDate, fastest, fmtDay, dayNo, fmtHours, fmtKm, fmtTime, inPeriod, personStats, sum, weekStart, WEEKDAYS, YEAR } from '../model'
 import { isApp } from '../native'
 import { Page, useData } from '../ui'
 import { Coin } from './Badges'
@@ -19,9 +19,9 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
   const s = personStats(runs)
   const own = id === me
   const got = badges.filter((b) => score.earned.get(id)?.get(b.id)?.count)
-  const per = (x: 'week' | 'month' | 'year') => fmtKm(sum(runs.filter((r) => inPeriod(r, x)), (r) => r.dist))
+  const per = (x: 'week' | 'month') => fmtKm(sum(runs.filter((r) => inPeriod(r, x)), (r) => r.dist))
   const facts: [string, string, string?][] = [
-    ['Läufe', String(s.count)],
+    ['Lauftage', String(s.days)],
     ['Zeit auf den Beinen', fmtHours(s.dur)],
     ['Ø Tempo', s.pace ? fmtTime(s.pace) + ' /km' : '–'],
     ['Höhenmeter', Math.round(s.elev).toLocaleString('de-DE')],
@@ -37,9 +37,9 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
       <section className="bib">
         <span className="bib-event">{p.emoji} {p.name}</span>
         <strong className="bib-no">{fmtKm(s.dist)}</strong>
-        <span className="bib-unit">Kilometer insgesamt</span>
+        <span className="bib-unit">Kilometer in {YEAR}</span>
         <div className="bib-row">
-          <span><b>{per('week')}</b> Woche</span><span><b>{per('month')}</b> Monat</span><span><b>{per('year')}</b> Jahr</span>
+          <span><b>{per('week')}</b> Woche</span><span><b>{per('month')}</b> Monat</span><span><b>{s.count}</b> {s.count === 1 ? 'Lauf' : 'Läufe'}</span>
           <span><b>{(score.points.get(id) ?? 0).toLocaleString('de-DE')}</b> Punkte</span>
         </div>
       </section>
@@ -91,14 +91,14 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
   )
 }
 
-function WeekChart({ weeks }: { weeks: { week: number; dist: number }[] }) {
-  const [sel, setSel] = useState(weeks.length - 1)
+function WeekChart({ weeks }: { weeks: { week: number; dist: number; now: boolean }[] }) {
+  const [sel, setSel] = useState(() => Math.max(0, weeks.findIndex((w) => w.now)))
   const max = Math.max(...weeks.map((w) => w.dist), 1000)
   const date = (w: number) => dayDate(weekStart(w)).toLocaleDateString('de-DE', { timeZone: 'UTC', day: 'numeric', month: 'short' })
   const w = weeks[sel]
   return (
     <figure className="chart">
-      <figcaption><strong>{fmtKm(w.dist)} km</strong> {sel === weeks.length - 1 ? 'diese Woche' : `Woche ab ${date(w.week)}`}</figcaption>
+      <figcaption><strong>{fmtKm(w.dist)} km</strong> {w.now ? 'diese Woche' : `Woche ab ${date(w.week)}`}</figcaption>
       <div className="cols">
         {weeks.map((x, i) => (
           <button key={x.week} aria-pressed={i === sel} aria-label={`Woche ab ${date(x.week)}: ${fmtKm(x.dist)} km`}
@@ -107,7 +107,7 @@ function WeekChart({ weeks }: { weeks: { week: number; dist: number }[] }) {
           </button>
         ))}
       </div>
-      <div className="axis"><span>{date(weeks[0].week)}</span><span>jetzt</span></div>
+      <div className="axis"><span>{date(weeks[0].week)}</span><span>{date(weeks.at(-1)!.week)}</span></div>
     </figure>
   )
 }

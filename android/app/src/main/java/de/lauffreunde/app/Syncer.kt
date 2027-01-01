@@ -28,6 +28,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 import kotlin.reflect.KClass
@@ -40,6 +41,9 @@ object Syncer {
     private val heart = HealthPermission.getReadPermission(HeartRateRecord::class)
     const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
     const val HISTORY = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+
+    /** Jahr der Challenge, Gegenstück zu YEAR in src/model.ts */
+    private const val YEAR = 2027
 
     private val mutex = Mutex()
 
@@ -104,15 +108,21 @@ object Syncer {
         // Bricht ein vollständiger Abgleich ab (z. B. Abfragelimit), macht der nächste dort weiter
         val wide = force || prefs.getBoolean("pendingFull", true)
         prefs.edit { putBoolean("pendingFull", wide) }
-        val now = Instant.now()
-        val recent = now.minus(Duration.ofDays(29))
-        val since = if (wide) Instant.EPOCH else recent
+        // Nur das Jahr der Challenge einlesen, in Ortszeit
+        val zone = ZoneId.systemDefault()
+        val first = LocalDate.of(YEAR, 1, 1).atStartOfDay(zone).toInstant()
+        val now = minOf(Instant.now(), LocalDate.of(YEAR + 1, 1, 1).atStartOfDay(zone).toInstant())
+        if (now <= first) return
+        val recent = maxOf(first, Instant.now().minus(Duration.ofDays(29)))
+        if (recent >= now && !wide) return
+        val since = if (wide) first else recent
 
         val sessions = readAll(client, ExerciseSessionRecord::class, TimeRangeFilter.between(since, now), emptySet())
             .filter {
                 it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING ||
                     it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL
             }
+            .filter { it.startTime >= first && it.startTime < now }
 
         join(prefs)
 
@@ -149,7 +159,7 @@ object Syncer {
 
         // Was in Health Connect verschwunden ist, hier ausblenden. Ohne Verlaufs-Erlaubnis
         // sind alte Läufe unsichtbar, aber nicht gelöscht: dann nur die letzten Wochen prüfen.
-        val checkFrom = if (wide && HISTORY in granted) Instant.EPOCH else recent
+        val checkFrom = if (wide && HISTORY in granted) first else recent
         val gone = sent.all.keys.filter {
             it !in current && it.substringAfterLast('_').toLong() > checkFrom.epochSecond + 86400
         }

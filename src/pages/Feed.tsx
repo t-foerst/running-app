@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { toggleKudos } from '../db'
-import { dayNo, fmtClock, fmtDay, fmtKm, fmtTime, inPeriod, minuteOfDay, sum, type Run } from '../model'
+import { dayNo, fmtClock, fmtDay, fmtKm, fmtTime, inPeriod, isOver, minuteOfDay, sum, type Run } from '../model'
 import { health, isApp } from '../native'
 import { Avatar, Page, useData } from '../ui'
+import { ChallengeLink } from './Final'
 import { UpdateCard } from './Update'
 
 export function Feed() {
@@ -22,6 +23,7 @@ export function Feed() {
         <div><strong>{fmtKm(sum(mine, (r) => r.dist))}</strong><span>km davon von dir</span></div>
       </section>
       <UpdateCard compact />
+      {isOver() && <ChallengeLink />}
       {connect && (
         <a className="notice" href="#/me"><b>Health Connect verbinden</b><span>Dann landen deine Läufe von selbst hier.</span></a>
       )}

@@ -9,6 +9,12 @@ und dieselbe Oberfläche als PWA (Läufe von Hand eintragen). Daten liegen in Fi
 
 Für beides braucht man das Gruppenpasswort.
 
+## Challenge
+
+Gezählt werden nur Läufe aus 2027. Ältere werden weder eingelesen noch angezeigt. Die Seite
+„Challenge 2027“ (über die Rangliste) zeigt bis Silvester den Zwischenstand, danach den Endstand.
+Für ein neues Jahr `YEAR` in `src/model.ts` und `Syncer.kt` ändern.
+
 ## Aufbau
 
 | Pfad | Inhalt |

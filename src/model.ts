@@ -32,13 +32,25 @@ export const dayDate = (day: number) => new Date(day * DAY)
 export const monthKey = (day: number) => dayDate(day).toISOString().slice(0, 7)
 export const minuteOfDay = (r: Run) => Math.floor((local(r) % DAY) / 60000)
 
-export type Period = 'week' | 'month' | 'year' | 'all'
-export function inPeriod(r: Run, p: Period, now = today()) {
+// ---------- Challenge ----------
+// Gezählt wird nur, was in diesem Jahr gelaufen wurde (Ortszeit). Das Gegenstück für den
+// Abgleich aus Health Connect steht in Syncer.kt.
+export const YEAR = 2027
+// Für Tests lässt sich der Beginn vorziehen
+const FIRST = Math.floor(Date.parse(import.meta.env.VITE_CHALLENGE_START ?? `${YEAR}-01-01`) / DAY)
+const LAST = Date.UTC(YEAR, 11, 31) / DAY
+export const inChallenge = (r: Run) => dayNo(r) >= FIRST && dayNo(r) <= LAST
+/** Heute, aber nie nach dem letzten Tag: So bleibt nach Silvester der Endstand stehen */
+export const challengeDay = () => Math.min(today(), LAST)
+export const daysLeft = (now = today()) => Math.max(0, LAST - now + 1)
+export const isOver = (now = today()) => now > LAST
+
+export type Period = 'week' | 'month' | 'all'
+export function inPeriod(r: Run, p: Period, now = challengeDay()) {
   const d = dayNo(r)
   if (p === 'all') return true
   if (p === 'week') return weekNo(d) === weekNo(now)
-  const n = p === 'month' ? 7 : 4
-  return monthKey(d).slice(0, n) === monthKey(now).slice(0, n)
+  return monthKey(d) === monthKey(now)
 }
 
 // ---------- Kennzahlen ----------
@@ -82,7 +94,7 @@ export function stretches(nums: Iterable<number>): { from: number; len: number }
   return out
 }
 
-export function dayStreak(runs: Run[], now = today()) {
+export function dayStreak(runs: Run[], now = challengeDay()) {
   const s = stretches(runs.map(dayNo))
   const last = s.at(-1)
   return {
@@ -94,10 +106,11 @@ export function dayStreak(runs: Run[], now = today()) {
 
 export const sum = (runs: Run[], f: (r: Run) => number | undefined) => runs.reduce((a, r) => a + (f(r) ?? 0), 0)
 
-export function personStats(runs: Run[], now = today()) {
+export function personStats(runs: Run[], now = challengeDay()) {
   const dist = sum(runs, (r) => r.dist)
   const dur = sum(runs, (r) => r.dur)
   const byWeek = new Map<number, number>()
+  const firstWeek = Math.max(weekNo(FIRST), weekNo(now) - 11)
   const weekdays = Array<number>(7).fill(0)
   for (const r of runs) {
     const d = dayNo(r)
@@ -112,12 +125,13 @@ export function personStats(runs: Run[], now = today()) {
     elev: sum(runs, (r) => r.elev),
     longest: runs.reduce<Run | null>((a, r) => (!a || r.dist > a.dist ? r : a), null),
     streak: dayStreak(runs, now),
+    days: new Set(runs.map(dayNo)).size,
     bestWeek: Math.max(0, ...byWeek.values()),
     weekday: runs.length ? weekdays.indexOf(Math.max(...weekdays)) : null,
     early: runs.filter((r) => minuteOfDay(r) < 8 * 60).length,
     weeks: Array.from({ length: 12 }, (_, i) => {
-      const w = weekNo(now) - 11 + i
-      return { week: w, dist: byWeek.get(w) ?? 0 }
+      const w = firstWeek + i
+      return { week: w, dist: byWeek.get(w) ?? 0, now: w === weekNo(now) }
     }),
   }
 }

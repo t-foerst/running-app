@@ -99,6 +99,22 @@ strong { font-family: var(--head); font-weight: 700; }
 .board-val { font-size: 14px; white-space: nowrap; }
 .board-val strong { font-size: 26px; }
 
+.notice + .segments { margin-top: 14px; }
+
+/* Auswertung */
+.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 6px; }
+.podium li { text-align: center; }
+.podium li:nth-child(1) { order: 2; }
+.podium li:nth-child(2) { order: 1; }
+.podium li:nth-child(3) { order: 3; }
+.podium a { display: grid; justify-items: center; gap: 6px; padding-bottom: 8px; text-decoration: none; overflow-wrap: anywhere; line-height: 1.2; }
+.podium div { padding: 12px 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+.podium .place1 div { padding-bottom: 56px; background: var(--gold); border-color: var(--gold); color: #16201c; }
+.podium .place2 div { padding-bottom: 32px; }
+.podium strong { display: block; font-size: 44px; line-height: 1; }
+.podium span { font-size: 14px; }
+.podium div span { display: block; }
+
 /* Abzeichen */
 .lead { margin-bottom: 16px; }
 .lead strong { font-size: 30px; }

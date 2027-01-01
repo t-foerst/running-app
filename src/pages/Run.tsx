@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { addRun, editRun, removeRun } from '../db'
-import { DISTANCES, dayNo, fmtClock, fmtDay, fmtKm, fmtTime, minuteOfDay, timeOver } from '../model'
+import { DISTANCES, dayNo, fmtClock, fmtDay, fmtKm, fmtTime, minuteOfDay, timeOver, YEAR } from '../model'
 import { Avatar, back, ConfirmButton, Field, go, Page, parseNum, useData } from '../ui'
 
 export function RunPage({ id }: { id: string }) {
@@ -75,6 +75,7 @@ export function RunForm({ id }: { id?: string }) {
     const elev = f.elev.trim() ? parseNum(f.elev) : undefined
     if (isNaN(+at)) return setErr('Bitte Datum und Uhrzeit angeben.')
     if (+at > Date.now() + 60000) return setErr('Der Lauf liegt in der Zukunft.')
+    if (at.getFullYear() !== YEAR) return setErr(`Für die Challenge zählen nur Läufe aus ${YEAR}.`)
     if (!(km > 0 && km <= 500)) return setErr('Bitte die Distanz in Kilometern angeben, zum Beispiel 7,5.')
     if (!(dur > 0)) return setErr('Bitte die Dauer angeben.')
     if (pace < 120) return setErr('Schneller als 2:00 pro Kilometer? Bitte Distanz und Dauer prüfen.')
@@ -88,7 +89,7 @@ export function RunForm({ id }: { id?: string }) {
       <form className="form" onSubmit={submit} noValidate>
         {!noteOnly && <>
           <div className="two">
-            <Field label="Datum"><input type="date" value={f.date} onChange={on('date')} /></Field>
+            <Field label="Datum"><input type="date" min={`${YEAR}-01-01`} max={`${YEAR}-12-31`} value={f.date} onChange={on('date')} /></Field>
             <Field label="Start"><input type="time" value={f.time} onChange={on('time')} /></Field>
           </div>
           <Field label="Distanz in km"><input className="big" inputMode="decimal" value={f.km} onChange={on('km')} placeholder="0,00" /></Field>

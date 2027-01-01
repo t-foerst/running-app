@@ -2,12 +2,13 @@ import { App as CapApp } from '@capacitor/app'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { scoreboard, type Badge } from './badges'
 import { isDenied, joinAs, joinGroup, normPassword, ready, watchBadges, watchPeople, watchRuns } from './db'
-import { normName, type Person, type Run } from './model'
+import { inChallenge, normName, type Person, type Run } from './model'
 import { health, isApp } from './native'
 import { Admin } from './pages/Admin'
 import { BadgesPage } from './pages/Badges'
 import { Board } from './pages/Board'
 import { Feed } from './pages/Feed'
+import { Final } from './pages/Final'
 import { PersonPage } from './pages/Person'
 import { RunForm, RunPage } from './pages/Run'
 import { Avatar, Ctx, go, useData, useRoute, type Data } from './ui'
@@ -87,7 +88,7 @@ export function App() {
   const data = useMemo<Data>(() => {
     const list = people ?? []
     const byId = new Map(list.map((p) => [p.id, p]))
-    const visible = runs.filter((r) => byId.has(r.person))
+    const visible = runs.filter((r) => byId.has(r.person) && inChallenge(r))
     const runsOf = new Map<string, Run[]>(list.map((p) => [p.id, []]))
     for (const r of visible) runsOf.get(r.person)!.push(r)
     return {
@@ -124,6 +125,7 @@ function Routes() {
   const view = () => {
     switch (page) {
       case 'board': return <Board />
+      case 'final': return <Final />
       case 'badges': return <BadgesPage />
       case 'me': return <PersonPage id={me} />
       case 'p': return <PersonPage id={id} sub />

@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest'
 import { DEFAULT_BADGES, describe, evaluate, recordHolder, scoreboard, type Rule } from './badges'
-import { dayStreak, fastest, inPeriod, parseTime, personStats, timeOver, type Run } from './model'
+import { daysLeft, dayStreak, fastest, inChallenge, inPeriod, isOver, parseTime, personStats, timeOver, type Run } from './model'
 
 let n = 0
 /** Lauf am Tag d (0 = Montag, 4.1.2027), Ortszeit */
@@ -99,6 +99,24 @@ group('Sonstiges', () => {
   it('Zeiträume der Rangliste', () => {
     expect(inPeriod(run(6, 5), 'week', MON + 7)).toBe(false)
     expect(inPeriod(run(6, 5), 'month', MON + 7)).toBe(true)
+  })
+  it('nur 2027 zählt, nach Ortszeit', () => {
+    const at = (iso: string, tz: number) => inChallenge({ ...run(0, 5), start: Date.parse(iso), tz })
+    expect(at('2026-12-31T22:59:00Z', 60)).toBe(false)
+    expect(at('2026-12-31T23:30:00Z', 60)).toBe(true)
+    expect(at('2027-12-31T22:59:00Z', 60)).toBe(true)
+    expect(at('2027-12-31T23:30:00Z', 60)).toBe(false)
+  })
+  it('Countdown und Ende', () => {
+    const d = (iso: string) => Date.parse(iso) / 86400000
+    expect([daysLeft(d('2027-01-01')), daysLeft(d('2027-12-31')), daysLeft(d('2028-01-01'))]).toEqual([365, 1, 0])
+    expect([isOver(d('2027-12-31')), isOver(d('2028-01-01'))]).toEqual([false, true])
+  })
+  it('Wochendiagramm beginnt frühestens mit der ersten Woche', () => {
+    const w = personStats([run(0, 5)], MON).weeks
+    expect(w.length).toBe(12)
+    expect(w.findIndex((x) => x.now)).toBe(1)
+    expect(w[1].dist).toBe(5000)
   })
   it('Zeiten lesen', () => {
     expect([parseTime('52:30'), parseTime('1:02:03'), parseTime('abc'), parseTime('45'), parseTime('5:75')]).toEqual([3150, 3723, null, null, null])
