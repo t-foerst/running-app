@@ -193,7 +193,7 @@ function Gate({ onDone }: { onDone: (password: string) => void }) {
   return (
     <main className="login">
       <div className="bib">
-        <span className="bib-event">Lauffreunde</span>
+        <span className="bib-event">Laufchallenge</span>
         <form onSubmit={submit}>
           <label htmlFor="group">Gruppenpasswort</label>
           <input id="group" value={pw} onChange={(e) => { setErr(''); setPw(e.target.value) }} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus />
@@ -220,7 +220,7 @@ function Login({ people, online, onDone }: { people: Person[]; online: boolean; 
   return (
     <main className="login">
       <div className="bib">
-        <span className="bib-event">Lauffreunde</span>
+        <span className="bib-event">Laufchallenge</span>
         <form onSubmit={submit}>
           <label htmlFor="name">Wer läuft?</label>
           <input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Dein Name" maxLength={40} autoComplete="nickname" autoFocus />

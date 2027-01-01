@@ -12,8 +12,8 @@ export default defineConfig({
       // Neue Versionen sofort übernehmen statt zu warten, bis alle Fenster zu sind (siehe fresh.ts)
       workbox: { skipWaiting: true, clientsClaim: true, importScripts: ['push-sw.js'], globPatterns: ['**/*.{js,css,html,woff2,png,svg}'] },
       manifest: {
-        name: 'Lauffreunde',
-        short_name: 'Lauffreunde',
+        name: 'Laufchallenge',
+        short_name: 'Laufchallenge',
         description: 'Läufe, Statistiken und Abzeichen für unsere Laufgruppe',
         lang: 'de',
         display: 'standalone',

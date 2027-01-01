@@ -89,4 +89,4 @@ jobs:
         run: |
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION_NAME/lauffreunde.apk"
           printf '{"code":%s,"name":"%s","apk":"%s"}\n' "$VERSION_CODE" "$VERSION_NAME" "$url" > version.json
-          gh release create "v$VERSION_NAME" lauffreunde.apk version.json --target "$GITHUB_SHA" --title "Lauffreunde $VERSION_NAME" --generate-notes
+          gh release create "v$VERSION_NAME" lauffreunde.apk version.json --target "$GITHUB_SHA" --title "Laufchallenge $VERSION_NAME" --generate-notes

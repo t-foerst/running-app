@@ -2,7 +2,7 @@
 self.addEventListener('push', (e) => {
   let d = {}
   try { d = e.data.json().data ?? {} } catch { /* leere Nachricht */ }
-  e.waitUntil(self.registration.showNotification(d.title || 'Lauffreunde', {
+  e.waitUntil(self.registration.showNotification(d.title || 'Laufchallenge', {
     body: d.body, icon: '/icon-192.png', badge: '/badge.png', data: { path: d.path },
   }))
 })

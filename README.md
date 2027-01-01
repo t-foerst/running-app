@@ -1,6 +1,6 @@
-# Lauffreunde
+# Laufchallenge
 
-Lauf-Tracker für eine Freundesgruppe: Android-App mit automatischem Abgleich aus Health Connect
+Lauf-Tracker (früher „Lauffreunde“, interne Kennung `de.lauffreunde.app`) für eine Freundesgruppe: Android-App mit automatischem Abgleich aus Health Connect
 und dieselbe Oberfläche als PWA (Läufe von Hand eintragen). Daten liegen in Firebase
 (`running-587cf`, Firestore in Frankfurt).
 
