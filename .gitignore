@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-server/
 *.log
 .firebase/
 # Signaturschlüssel der Android-App: niemals committen, aber sichern!

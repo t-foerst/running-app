@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 
 export interface HealthStatus {
   availability: 'ok' | 'update' | 'missing'
@@ -33,6 +33,14 @@ interface Updater {
   /** Lädt und installiert; bei Erfolg startet Android die App neu bzw. fragt nach */
   install(): Promise<void>
 }
+interface Push {
+  /** Fragt bei Bedarf nach der Erlaubnis */
+  token(): Promise<{ token: string }>
+  /** Seite, mit der die App über eine Nachricht geöffnet wurde; danach leer */
+  opened(): Promise<{ path: string }>
+  addListener(event: 'open', cb: () => void): Promise<PluginListenerHandle>
+}
+export const push = registerPlugin<Push>('Push')
 export const updater = registerPlugin<Updater>('Updater')
 export const isApp = Capacitor.getPlatform() === 'android'
 export const health = registerPlugin<HealthSync>('HealthSync')

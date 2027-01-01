@@ -4,6 +4,8 @@ import { dayNo, fmtClock, fmtDay, fmtKm, fmtTime, inPeriod, isOver, minuteOfDay,
 import { health, isApp } from '../native'
 import { Avatar, Page, useData } from '../ui'
 import { ChallengeLink } from './Final'
+import { PushCard } from './Push'
+import { RecapLink } from './Recap'
 import { UpdateCard } from './Update'
 
 export function Feed() {
@@ -24,6 +26,8 @@ export function Feed() {
       </section>
       <UpdateCard compact />
       {isOver() && <ChallengeLink />}
+      <RecapLink />
+      <PushCard compact />
       {connect && (
         <a className="notice" href="#/me"><b>Health Connect verbinden</b><span>Dann landen deine Läufe von selbst hier.</span></a>
       )}

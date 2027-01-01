@@ -6,6 +6,7 @@ import { Page, useData } from '../ui'
 import { Coin } from './Badges'
 import { RunCard } from './Feed'
 import { HealthCard } from './Health'
+import { PushCard } from './Push'
 import { UpdateCard } from './Update'
 
 const EMOJIS = ['', '🦊', '🐢', '🐇', '🦄', '🐻', '🐸', '🦅', '🐆', '🦔', '🐧', '🦖', '🐙', '🌵', '🍕', '🥨', '🚀', '👻']
@@ -76,6 +77,7 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
 
       {own && (
         <section className="settings">
+          <PushCard />
           <UpdateCard />
           <h2>Dein Bild</h2>
           <div className="chips">

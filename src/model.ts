@@ -104,7 +104,7 @@ export function dayStreak(runs: Run[], now = challengeDay()) {
   }
 }
 
-export const sum = (runs: Run[], f: (r: Run) => number | undefined) => runs.reduce((a, r) => a + (f(r) ?? 0), 0)
+export const sum = <T,>(items: T[], f: (x: T) => number | undefined) => items.reduce<number>((a, r) => a + (f(r) ?? 0), 0)
 
 export function personStats(runs: Run[], now = challengeDay()) {
   const dist = sum(runs, (r) => r.dist)

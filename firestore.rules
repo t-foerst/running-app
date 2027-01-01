@@ -68,6 +68,16 @@ service cloud.firestore {
         && d.updatedAt == request.time;
     }
 
+    // Push-Anmeldung je Gerät. Versendet wird mit einem Dienstkonto, an diesen Regeln vorbei.
+    match /devices/{uid} {
+      allow create, update: if isMember() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['person', 'token', 'prefs', 'updatedAt'])
+        && request.resource.data.person is string
+        && request.resource.data.token is string && request.resource.data.token.size() < 4096
+        && request.resource.data.prefs is map && request.resource.data.prefs.size() <= 10;
+      allow delete: if signedIn() && uid == request.auth.uid;
+    }
+
     match /badges/{id} {
       allow read: if isMember();
       allow write: if isAdmin();

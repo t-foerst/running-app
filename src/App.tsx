@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { scoreboard, type Badge } from './badges'
 import { isDenied, joinAs, joinGroup, normPassword, ready, watchBadges, watchPeople, watchRuns } from './db'
 import { inChallenge, normName, type Person, type Run } from './model'
-import { health, isApp } from './native'
+import { health, isApp, push } from './native'
+import { enablePush, pushPrefs } from './push'
 import { Admin } from './pages/Admin'
 import { BadgesPage } from './pages/Badges'
 import { Board } from './pages/Board'
 import { Feed } from './pages/Feed'
 import { Final } from './pages/Final'
+import { RecapPage } from './pages/Recap'
 import { PersonPage } from './pages/Person'
 import { RunForm, RunPage } from './pages/Run'
 import { Avatar, Ctx, go, useData, useRoute, type Data } from './ui'
@@ -72,6 +74,26 @@ export function App() {
     return () => void l.then((h) => h.remove())
   }, [])
 
+  // Token und Person für Push-Nachrichten aktuell halten
+  useEffect(() => {
+    const prefs = pushPrefs()
+    if (me && group && prefs) void enablePush(me, prefs, false).catch(() => {})
+  }, [me, group])
+
+  // Angetippte Nachricht: passende Seite öffnen
+  useEffect(() => {
+    const open = (path?: string) => { if (path?.startsWith('#/')) location.hash = path }
+    if (isApp) {
+      const load = () => void push.opened().then((r) => open(r.path))
+      load()
+      const l = push.addListener('open', load)
+      return () => void l.then((h) => h.remove())
+    }
+    const on = (e: MessageEvent) => open((e.data as { path?: string } | null)?.path)
+    navigator.serviceWorker?.addEventListener('message', on)
+    return () => navigator.serviceWorker?.removeEventListener('message', on)
+  }, [])
+
   useEffect(() => {
     if (!msg) return
     const t = setTimeout(() => setMsg(''), 4000)
@@ -126,6 +148,7 @@ function Routes() {
     switch (page) {
       case 'board': return <Board />
       case 'final': return <Final />
+      case 'recap': return <RecapPage month={id} />
       case 'badges': return <BadgesPage />
       case 'me': return <PersonPage id={me} />
       case 'p': return <PersonPage id={id} sub />

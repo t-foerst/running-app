@@ -1,4 +1,5 @@
 import { daysLeft, fastest, fmtHours, fmtKm, fmtTime, isOver, personStats, YEAR, type Person, type Run } from '../model'
+import { RecapList } from './Recap'
 import { Avatar, Page, useData } from '../ui'
 
 export function ChallengeLink() {
@@ -66,6 +67,7 @@ export function Final() {
           })}
         </dl>
       </>}
+      <RecapList />
     </Page>
   )
 }

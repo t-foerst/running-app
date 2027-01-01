@@ -62,9 +62,11 @@ strong { font-family: var(--head); font-weight: 700; }
 .week { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-bottom: 4px; }
 .week strong { display: block; font-size: 46px; line-height: 1; }
 .week span { color: var(--soft); font-size: 15px; }
-.notice { display: block; margin-top: 16px; padding: 14px 16px; border-radius: 10px; background: var(--lane); text-decoration: none; }
+.notice { display: block; margin: 16px 0 0; padding: 14px 16px; border-radius: 10px; background: var(--lane); text-decoration: none; }
 .notice span { display: block; }
 .notice .btn { margin-top: 10px; }
+.notice .tight { margin-top: 0; }
+.recap-text { margin-top: 16px; font-size: 17px; }
 .empty { text-align: center; padding: 48px 16px; display: grid; gap: 16px; justify-items: center; }
 .feed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .feed h2 { margin: 18px 0 8px; }
@@ -152,7 +154,7 @@ strong { font-family: var(--head); font-weight: 700; }
 .facts dd { font-weight: 600; text-align: right; }
 .facts small { display: block; font-weight: 400; color: var(--soft); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { display: inline-flex; align-items: center; gap: 8px; }
+.chip { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
 .health { margin-top: 20px; padding: 4px 16px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .health h2 { margin-top: 12px; }
 .health p { margin-bottom: 6px; }

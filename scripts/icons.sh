@@ -10,6 +10,9 @@ sed 's/<rect[^>]*>//; s/translate(97 97) scale(.62)/translate(138 138) scale(.46
 for s in 192 512; do rsvg-convert -w $s -h $s public/icon.svg -o public/icon-$s.png; done
 rsvg-convert -w 180 -h 180 "$T/square.svg" -o public/icon-180.png
 rsvg-convert -w 512 -h 512 "$T/mask.svg" -o public/icon-maskable.png
+# Einfarbiges Symbol für Benachrichtigungen im Browser
+sed 's/<rect[^>]*>//' "$T/square.svg" > "$T/mono.svg"
+rsvg-convert -w 96 -h 96 "$T/mono.svg" -o public/badge.png
 R=android/app/src/main/res
 for d in mdpi:1 hdpi:1.5 xhdpi:2 xxhdpi:3 xxxhdpi:4; do
   n=${d%:*}; f=${d#*:}

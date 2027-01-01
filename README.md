@@ -53,6 +53,19 @@ Bei Google meldet sich die Pipeline per Workload Identity Federation an (Dienstk
 `github-deploy`, nur für `main` dieses Repos). Als GitHub-Secrets liegen nur `ANDROID_KEYSTORE`
 (Base64) und `ANDROID_KEYSTORE_PASSWORD`.
 
+## Push-Nachrichten und Rückblick
+
+`.github/workflows/notify.yml` startet tagsüber etwa alle 10 Minuten `server/notify.ts`. Das Skript
+vergleicht die Läufe mit dem letzten Stand (Sammlung `state`) und schickt Neuigkeiten über Firebase
+Cloud Messaging an alle Geräte in `devices`, höchstens eine Nachricht je Durchgang. Nachtruhe ist von
+22 bis 8 Uhr. Am Monatsersten kommt der Rückblick, am 1.1.2028 die Auswertung.
+
+- Welche Ereignisse es gibt, steht in `src/events.ts`, der Rückblick in `src/recap.ts` (beide mit Tests).
+- GitHub startet geplante Jobs oft verspätet; zusammen mit dem stündlichen Health-Connect-Abgleich
+  kann eine Nachricht gut eine Stunde nach dem Lauf kommen.
+- Die Logs sind öffentlich: im Skript nie Namen oder Laufdaten ausgeben.
+- Auf dem iPhone geht Push nur, wenn die PWA auf dem Home-Bildschirm liegt (ab iOS 16.4).
+
 ## Signaturschlüssel
 
 `secrets/` ist nicht in Git. **Unbedingt sichern:** Ohne diesen Schlüssel lassen sich

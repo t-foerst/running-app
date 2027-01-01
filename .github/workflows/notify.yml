@@ -1,0 +1,40 @@
+# Sieht tagsüber regelmäßig nach Neuigkeiten und verschickt Push-Nachrichten.
+# GitHub startet geplante Jobs oft einige Minuten später, das ist normal.
+name: Benachrichtigungen
+
+on:
+  schedule:
+    - cron: '3-59/10 6-21 * * *' # UTC; die genaue Nachtruhe in Ortszeit steht in server/notify.ts
+  workflow_dispatch:
+
+concurrency:
+  group: notify
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+      actions: write # sich selbst aktiv halten
+    env:
+      TZ: Europe/Berlin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx vite build -c vite.server.config.ts
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/273238617509/locations/global/workloadIdentityPools/github/providers/running-app
+          service_account: github-notify@running-587cf.iam.gserviceaccount.com
+      - run: node dist-server/notify.js
+      - name: Abschaltung nach 60 Tagen ohne Commits verhindern
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/notify.yml/enable"
