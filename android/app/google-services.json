@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "273238617509",
+    "project_id": "running-587cf",
+    "storage_bucket": "running-587cf.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:273238617509:android:8f830ce02045dbbe4f8c4c",
+        "android_client_info": {
+          "package_name": "de.lauffreunde.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBds3c0gbSw1yNoRRTPJW2hlI4UMavTa5M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

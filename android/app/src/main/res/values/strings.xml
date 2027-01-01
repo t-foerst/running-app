@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lauffreunde</string>
+    <string name="title_activity_main">Lauffreunde</string>
+    <string name="privacy">Lauffreunde liest deine Läufe aus Health Connect: Zeitpunkt, Dauer und Distanz, dazu Höhenmeter und Durchschnittspuls, wenn du das erlaubst. Die Werte werden in der gemeinsamen Datenbank der Laufgruppe gespeichert und sind für alle sichtbar, die die App nutzen. Strecken und Orte werden nicht gelesen. Die App schreibt nichts in Health Connect.</string>
+</resources>

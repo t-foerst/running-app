@@ -1,0 +1,231 @@
+import { useState, type FormEvent } from 'react'
+import { DEFAULT_BADGES, describe, evaluate, METRIC, RECORD, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
+import { adminLogin, adminLogout, deleteBadge, newBadgeId, removePerson, renamePerson, saveBadge } from '../db'
+import { fmtClock, fmtTime, normName, parseTime, type Person } from '../model'
+import { Avatar, back, ConfirmButton, Field, go, Page, parseNum, useData } from '../ui'
+import { Coin } from './Badges'
+
+export function Admin({ id }: { id?: string }) {
+  const [ok, setOk] = useState(localStorage.getItem('admin') === '1')
+  const { badges } = useData()
+  if (!ok) return <Gate onOk={() => { localStorage.setItem('admin', '1'); setOk(true) }} />
+  if (id) {
+    const b = badges.find((x) => x.id === id)
+    if (id !== 'new' && !b) return <Page title="Abzeichen" sub><p>Dieses Abzeichen gibt es nicht (mehr).</p></Page>
+    return <BadgeForm key={id} old={b} />
+  }
+  return <Overview onLogout={() => { localStorage.removeItem('admin'); void adminLogout().catch(() => {}); setOk(false) }} />
+}
+
+function Gate({ onOk }: { onOk: () => void }) {
+  const [pw, setPw] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!navigator.onLine) return setErr('Dafür musst du online sein.')
+    setBusy(true); setErr('')
+    try { if (await adminLogin(pw)) return onOk(); setErr('Falsches Passwort.') } catch (x) { setErr((x as Error).message) }
+    setBusy(false)
+  }
+  return (
+    <Page title="Admin-Bereich" sub>
+      <form className="form" onSubmit={submit}>
+        <Field label="Passwort"><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" autoFocus /></Field>
+        {err && <p className="error" role="alert">{err}</p>}
+        <button className="btn primary wide" disabled={!pw || busy}>Öffnen</button>
+      </form>
+    </Page>
+  )
+}
+
+function Overview({ onLogout }: { onLogout: () => void }) {
+  const { badges, people, write } = useData()
+  const missing = DEFAULT_BADGES.filter((d) => !badges.some((b) => b.id === d.id))
+  return (
+    <Page title="Admin-Bereich" sub action={<button className="btn" onClick={onLogout}>Abmelden</button>}>
+      <div className="row between"><h2>Abzeichen</h2><a className="btn primary" href="#/admin/new">Neues Abzeichen</a></div>
+      <p className="muted">Änderungen gelten sofort und rückwirkend: Alle Punkte werden aus den Läufen neu berechnet.</p>
+      <ul className="admin-list">
+        {badges.map((b) => (
+          <li key={b.id}><a href={'#/admin/' + b.id}><Coin b={b} off={!b.active} /><div><b>{b.name}</b><span>{describe(b.rule)}</span></div>
+            <span className="pts"><strong>{b.points}</strong>{b.active ? (b.repeat ? 'je Mal' : 'Punkte') : 'aus'}</span></a></li>
+        ))}
+      </ul>
+      {missing.length > 0 && (
+        <button className="btn wide" onClick={() => write(Promise.all(missing.map(saveBadge)), 'Standard-Abzeichen hinzugefügt.')}>
+          {missing.length === 1 ? 'Fehlendes Standard-Abzeichen' : `${missing.length} fehlende Standard-Abzeichen`} hinzufügen
+        </button>
+      )}
+      <h2>Personen</h2>
+      <ul className="admin-list">{people.map((p) => <PersonRow key={p.id} p={p} />)}</ul>
+    </Page>
+  )
+}
+
+function PersonRow({ p }: { p: Person }) {
+  const { people, write, toast } = useData()
+  const [name, setName] = useState<string | null>(null)
+  if (name === null) return (
+    <li className="person-row"><Avatar p={p} size={36} /><b>{p.name}</b><button className="btn" onClick={() => setName(p.name)}>Bearbeiten</button></li>
+  )
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const n = name.trim().replace(/\s+/g, ' ')
+    if (!n) return
+    if (people.some((x) => x.id !== p.id && normName(x.name) === normName(n))) return toast('Den Namen gibt es schon.')
+    write(renamePerson(p.id, n), 'Name geändert.')
+    setName(null)
+  }
+  return (
+    <li><form className="form" onSubmit={save}>
+      <Field label="Name"><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></Field>
+      <div className="row">
+        <button className="btn primary">Speichern</button>
+        <button type="button" className="btn" onClick={() => setName(null)}>Abbrechen</button>
+        <ConfirmButton ask="Samt Läufen entfernen?" onConfirm={() => write(removePerson(p.id), `${p.name} entfernt.`)}>Entfernen</ConfirmButton>
+      </div>
+    </form></li>
+  )
+}
+
+const TYPES: [Rule['type'], string][] = [
+  ['sum', 'Menge erreichen (km, Läufe, Höhenmeter …)'],
+  ['streak', 'Serie: Tage oder Wochen in Folge'],
+  ['time', 'Strecke unter einer Zeit laufen'],
+  ['record', 'Rekord der Gruppe (Wanderpokal)'],
+  ['clock', 'Zu einer bestimmten Uhrzeit laufen'],
+  ['manual', 'Von Hand verleihen'],
+]
+const toMin = (s: string) => { const [h, m] = s.split(':'); return +h * 60 + +m }
+
+function BadgeForm({ old }: { old?: Badge }) {
+  const { badges, people, runsOf, write } = useData()
+  const r = old?.rule
+  const [f, setF] = useState({
+    name: old?.name ?? '', emoji: old?.emoji ?? '🏅', desc: old?.desc ?? '', points: String(old?.points ?? 25),
+    active: old?.active ?? true, repeat: old?.repeat ?? false,
+    type: r?.type ?? ('sum' as Rule['type']),
+    min: String(r && 'min' in r ? r.min : 10).replace('.', ','),
+    metric: r?.type === 'sum' ? r.metric : ('km' as Metric),
+    window: r?.type === 'sum' ? r.window : ('run' as Window),
+    unit: r?.type === 'streak' ? r.unit : ('day' as 'day' | 'week'),
+    perWeek: String(r?.type === 'streak' ? r.perWeek : 2),
+    km: String(r && 'km' in r ? r.km : 10).replace('.', ','),
+    max: r?.type === 'time' ? fmtTime(r.maxSec) : '59:59',
+    what: r?.type === 'record' ? r.what : ('fastest' as RecordKind),
+    from: fmtClock(r?.type === 'clock' ? r.from : 300), to: fmtClock(r?.type === 'clock' ? r.to : 420),
+    people: r?.type === 'manual' ? r.people : ([] as string[]),
+  })
+  const [err, setErr] = useState('')
+  const put = (x: Partial<typeof f>) => { setErr(''); setF({ ...f, ...x }) }
+  const text = (k: 'name' | 'emoji' | 'desc' | 'points' | 'min' | 'perWeek' | 'km' | 'max' | 'from' | 'to') => ({
+    value: f[k], onChange: (e: { target: { value: string } }) => put({ [k]: e.target.value }),
+  })
+
+  /** Regel aus dem Formular oder Fehlertext */
+  const build = (): Rule | string => {
+    const min = parseNum(f.min), km = parseNum(f.km), perWeek = parseNum(f.perWeek)
+    switch (f.type) {
+      case 'sum': return min > 0 ? { type: 'sum', metric: f.metric, window: f.window, min } : 'Der Zielwert muss größer als 0 sein.'
+      case 'streak':
+        if (!Number.isInteger(min) || min < 1) return 'Die Länge der Serie muss eine ganze Zahl ab 1 sein.'
+        if (f.unit === 'week' && !(Number.isInteger(perWeek) && perWeek >= 1 && perWeek <= 7)) return 'Lauftage pro Woche: 1 bis 7.'
+        return { type: 'streak', unit: f.unit, min, perWeek: f.unit === 'week' ? perWeek : 1 }
+      case 'time': {
+        const maxSec = parseTime(f.max)
+        if (!(km > 0)) return 'Bitte eine Strecke in km angeben.'
+        return maxSec ? { type: 'time', km, maxSec } : 'Bitte die Zeit als 59:59 oder 1:45:00 angeben.'
+      }
+      case 'record': return f.what !== 'fastest' || km > 0 ? { type: 'record', what: f.what, km: km > 0 ? km : 10 } : 'Bitte eine Strecke in km angeben.'
+      case 'clock': {
+        if (!f.from || !f.to || f.from === f.to) return 'Bitte zwei verschiedene Uhrzeiten angeben.'
+        return Number.isInteger(min) && min >= 1 ? { type: 'clock', from: toMin(f.from), to: toMin(f.to), min } : 'Die Anzahl der Läufe muss eine ganze Zahl ab 1 sein.'
+      }
+      case 'manual': return { type: 'manual', people: f.people }
+    }
+  }
+  const rule = build()
+  const canRepeat = f.type !== 'record' && f.type !== 'manual'
+  const repeat = canRepeat && f.repeat
+  const winners = typeof rule === 'string' ? [] : people.flatMap((p) => {
+    const e = evaluate({ rule, repeat }, p.id, runsOf.get(p.id) ?? [], runsOf)
+    return e.count ? [p.name + (e.count > 1 ? ` ×${e.count}` : '')] : []
+  })
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const points = parseNum(f.points)
+    if (!f.name.trim()) return setErr('Bitte einen Namen angeben.')
+    if (!f.emoji.trim()) return setErr('Bitte ein Emoji angeben.')
+    if (!Number.isInteger(points)) return setErr('Punkte müssen eine ganze Zahl sein.')
+    if (typeof rule === 'string') return setErr(rule)
+    write(saveBadge({
+      id: old?.id ?? newBadgeId(), name: f.name.trim(), emoji: f.emoji.trim(), desc: f.desc.trim(), points,
+      active: f.active, repeat, rule, order: old?.order ?? Math.max(0, ...badges.map((b) => b.order + 1)),
+    }), 'Abzeichen gespeichert.')
+    back()
+  }
+  return (
+    <Page title={old ? 'Abzeichen bearbeiten' : 'Neues Abzeichen'} sub>
+      <form className="form" onSubmit={submit} noValidate>
+        <div className="emoji-name">
+          <Field label="Emoji"><input className="big" maxLength={12} {...text('emoji')} /></Field>
+          <Field label="Name"><input className="big" maxLength={40} {...text('name')} /></Field>
+        </div>
+        <Field label="Beschreibung (freiwillig)"><input maxLength={160} {...text('desc')} /></Field>
+        <Field label="Punkte"><input inputMode="numeric" {...text('points')} /></Field>
+        <Field label="Wofür gibt es das Abzeichen?">
+          <select value={f.type} onChange={(e) => put({ type: e.target.value as Rule['type'] })}>
+            {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+
+        {f.type === 'sum' && <div className="sum">
+          <Field label="Ziel"><input inputMode="decimal" {...text('min')} /></Field>
+          <Field label="Was"><Select value={f.metric} options={METRIC} onChange={(metric) => put({ metric })} /></Field>
+          <Field label="Zeitraum"><Select value={f.window} options={WINDOW} onChange={(window) => put({ window })} /></Field>
+        </div>}
+        {f.type === 'streak' && <div className="three">
+          <Field label="Länge"><input inputMode="numeric" {...text('min')} /></Field>
+          <Field label="Einheit"><Select value={f.unit} options={{ day: 'Tage', week: 'Wochen' }} onChange={(unit) => put({ unit })} /></Field>
+          {f.unit === 'week' && <Field label="Tage/Woche"><input inputMode="numeric" {...text('perWeek')} /></Field>}
+        </div>}
+        {f.type === 'time' && <div className="two">
+          <Field label="Strecke in km"><input inputMode="decimal" {...text('km')} /></Field>
+          <Field label="Höchstens"><input placeholder="59:59" {...text('max')} /></Field>
+        </div>}
+        {f.type === 'record' && <>
+          <Field label="Rekord" hint="Gehört immer genau einer Person und wechselt, sobald jemand besser ist."><Select value={f.what} options={RECORD} onChange={(what) => put({ what })} /></Field>
+          {f.what === 'fastest' && <Field label="Strecke in km"><input inputMode="decimal" {...text('km')} /></Field>}
+        </>}
+        {f.type === 'clock' && <div className="three">
+          <Field label="Start ab"><input type="time" {...text('from')} /></Field>
+          <Field label="Start vor"><input type="time" {...text('to')} /></Field>
+          <Field label="Anzahl Läufe"><input inputMode="numeric" {...text('min')} /></Field>
+        </div>}
+        {f.type === 'manual' && <fieldset className="field"><legend>Verliehen an</legend><div className="chips">
+          {people.map((p) => { const on = f.people.includes(p.id); return (
+            <button key={p.id} type="button" className="chip" aria-pressed={on} onClick={() => put({ people: on ? f.people.filter((x) => x !== p.id) : [...f.people, p.id] })}><Avatar p={p} size={24} />{p.name}</button>
+          ) })}
+        </div></fieldset>}
+
+        {canRepeat && <label className="check"><input type="checkbox" checked={f.repeat} onChange={(e) => put({ repeat: e.target.checked })} /> Mehrfach erreichbar, jedes Mal neue Punkte</label>}
+        <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => put({ active: e.target.checked })} /> Aktiv</label>
+
+        <div className="preview" aria-live="polite">
+          {typeof rule === 'string' ? <p className="error">{rule}</p> : <><b>{describe(rule)}</b><span>{winners.length ? `Hätten es jetzt: ${winners.join(', ')}` : 'Hat bisher niemand erreicht.'}</span></>}
+        </div>
+        {err && <p className="error" role="alert">{err}</p>}
+        <div className="row">
+          <button className="btn primary">Speichern</button>
+          {old && <ConfirmButton ask="Wirklich löschen?" onConfirm={() => { write(deleteBadge(old.id), 'Abzeichen gelöscht.'); go('admin') }}>Löschen</ConfirmButton>}
+        </div>
+      </form>
+    </Page>
+  )
+}
+
+function Select<T extends string>({ value, options, onChange }: { value: T; options: Record<T, string>; onChange: (v: T) => void }) {
+  return <select value={value} onChange={(e) => onChange(e.target.value as T)}>{(Object.keys(options) as T[]).map((k) => <option key={k} value={k}>{options[k]}</option>)}</select>
+}

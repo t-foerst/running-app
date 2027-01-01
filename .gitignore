@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+.firebase/
+# Signaturschlüssel der Android-App: niemals committen, aber sichern!
+secrets/
+*.apk

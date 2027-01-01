@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Jedes Gerät meldet sich anonym an. Das ist kein echter Zugriffsschutz
+    // (wer die Adresse kennt, kommt rein), sondern hält nur Zufallszugriffe ab.
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
+    }
+
+    // Admin wird ein Gerät, indem es das richtige Passwort hierher schreibt.
+    match /admins/{uid} {
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['password'])
+        && request.resource.data.password == 'saas';
+      allow delete: if signedIn() && uid == request.auth.uid;
+    }
+
+    match /people/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validPerson();
+      allow update: if signedIn() && validPerson() && (isAdmin()
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emoji']));
+    }
+    function validPerson() {
+      let d = request.resource.data;
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.emoji is string && d.emoji.size() <= 16;
+    }
+
+    // Läufe werden nie wirklich gelöscht, sondern nur markiert (deleted/gone).
+    // updatedAt muss die Serverzeit sein: darauf beruht der sparsame Abgleich der Clients.
+    match /runs/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validRun()
+        && exists(/databases/$(db)/documents/people/$(request.resource.data.person));
+      allow update: if signedIn() && validRun()
+        && request.resource.data.person == resource.data.person
+        && request.resource.data.source == resource.data.source;
+    }
+    function validRun() {
+      let d = request.resource.data;
+      return d.person is string
+        && d.source in ['manual', 'hc']
+        && d.start is number && d.start < request.time.toMillis() + 86400000
+        && d.tz is number
+        && d.dist is number && d.dist > 0 && d.dist <= 500000
+        && d.dur is number && d.dur > 0 && d.dur <= 604800
+        && (!('note' in d) || (d.note is string && d.note.size() <= 300))
+        && d.updatedAt == request.time;
+    }
+
+    match /badges/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
