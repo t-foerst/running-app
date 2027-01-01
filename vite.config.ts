@@ -9,7 +9,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false, // main.tsx registriert nur im Browser, nicht in der Android-App
-      workbox: { importScripts: ['push-sw.js'], globPatterns: ['**/*.{js,css,html,woff2,png,svg}'] },
+      // Neue Versionen sofort übernehmen statt zu warten, bis alle Fenster zu sind (siehe fresh.ts)
+      workbox: { skipWaiting: true, clientsClaim: true, importScripts: ['push-sw.js'], globPatterns: ['**/*.{js,css,html,woff2,png,svg}'] },
       manifest: {
         name: 'Lauffreunde',
         short_name: 'Lauffreunde',

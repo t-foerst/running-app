@@ -46,6 +46,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_VERSION: 1.1.${{ github.run_number }}
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: projects/273238617509/locations/global/workloadIdentityPools/github/providers/running-app
@@ -79,6 +81,7 @@ jobs:
         run: |
           echo "VERSION_CODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
           echo "VERSION_NAME=1.1.${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "VITE_VERSION=1.1.${{ github.run_number }}" >> "$GITHUB_ENV"
       - run: scripts/apk.sh
       - name: Release veröffentlichen
         env:

@@ -66,6 +66,7 @@ strong { font-family: var(--head); font-weight: 700; }
 .notice span { display: block; }
 .notice .btn { margin-top: 10px; }
 .notice .tight { margin-top: 0; }
+.version { margin-top: 24px; text-align: center; font-size: 13px; color: var(--soft); }
 .recap-text { margin-top: 16px; font-size: 17px; }
 .empty { text-align: center; padding: 48px 16px; display: grid; gap: 16px; justify-items: center; }
 .feed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }

@@ -31,6 +31,9 @@ export function useRoute() {
   }, [])
   return route
 }
+/** Setzt die Pipeline; Web und App tragen dieselbe Nummer */
+export const Version = () => <p className="version">Version {import.meta.env.VITE_VERSION ?? 'lokal'}</p>
+
 export const back = () => (history.length > 1 ? history.back() : go(''))
 
 const COLORS = ['#b3341d', '#1f6b52', '#2f5d9b', '#8a5a0b', '#7b3f86', '#0f6d78', '#a23563', '#55642a']

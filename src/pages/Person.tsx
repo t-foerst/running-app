@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { setEmoji } from '../db'
 import { DISTANCES, dayDate, fastest, fmtDay, dayNo, fmtHours, fmtKm, fmtTime, inPeriod, personStats, sum, weekStart, WEEKDAYS, YEAR } from '../model'
 import { isApp } from '../native'
-import { Page, useData } from '../ui'
+import { Page, useData, Version } from '../ui'
 import { Coin } from './Badges'
 import { RunCard } from './Feed'
 import { HealthCard } from './Health'
@@ -87,6 +87,7 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
             <button className="btn" onClick={logout}>Name wechseln</button>
             <a className="btn" href="#/admin">Admin-Bereich</a>
           </div>
+          <Version />
         </section>
       )}
     </Page>

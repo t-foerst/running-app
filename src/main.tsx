@@ -6,7 +6,8 @@ import '@fontsource/barlow-condensed/700.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { isApp } from './native'
+import { keepFresh } from './fresh'
 import './styles.css'
 
 createRoot(document.getElementById('root')!).render(<App />)
-if (import.meta.env.PROD && !isApp && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
+if (import.meta.env.PROD && !isApp && 'serviceWorker' in navigator) void keepFresh()

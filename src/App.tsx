@@ -13,7 +13,7 @@ import { Final } from './pages/Final'
 import { RecapPage } from './pages/Recap'
 import { PersonPage } from './pages/Person'
 import { RunForm, RunPage } from './pages/Run'
-import { Avatar, Ctx, go, useData, useRoute, type Data } from './ui'
+import { Avatar, Ctx, go, useData, useRoute, Version, type Data } from './ui'
 
 export function App() {
   const [me, setMe] = useState(() => localStorage.getItem('me') ?? '')
@@ -201,6 +201,7 @@ function Gate({ onDone }: { onDone: (password: string) => void }) {
           {err ? <p className="error" role="alert">{err}</p> : <p className="muted">Bekommst du von der Laufgruppe. Einmal pro Gerät nötig.</p>}
         </form>
       </div>
+      <Version />
     </main>
   )
 }
@@ -237,6 +238,7 @@ function Login({ people, online, onDone }: { people: Person[]; online: boolean; 
           </div>
         </section>
       )}
+      <Version />
     </main>
   )
 }
