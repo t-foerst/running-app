@@ -14,6 +14,7 @@ export const firebaseApp = initializeApp({
   appId: '1:273238617509:web:933887a3781fdb4b4f8c4c',
   apiKey: 'AIzaSyC6A5hOl5LPml144dvuw5Ol-lcUBU3f_2I',
   authDomain: 'running-587cf.firebaseapp.com',
+  messagingSenderId: '273238617509',
 })
 const auth = initializeAuth(firebaseApp, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
 const db = initializeFirestore(firebaseApp, {
