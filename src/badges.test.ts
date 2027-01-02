@@ -131,6 +131,23 @@ group('Sonstiges', () => {
     expect(scoreboard(b, all).points.get('a')).toBe(20)
     expect(scoreboard(b.map((x) => ({ ...x, active: false })), all).points.get('a')).toBe(0)
   })
+  it('Deckel: nur die ersten zählen, Punkte und Datum bleiben dann stehen', () => {
+    const rule: Rule = { type: 'clock', from: 240, to: 420, min: 1 }
+    const runs = [0, 1, 2, 3].map((d) => run(d, 5, 30, { at: 360 }))
+    const e = (repeat: boolean, max?: number) => evaluate({ rule, repeat, max }, 'a', runs, new Map())
+    expect(e(true, 2)).toEqual({ count: 2, last: MON + 1, progress: 1 })
+    expect([e(true, 9).count, e(true).count, e(false, 3).count]).toEqual([4, 4, 1])
+    const b = { ...DEFAULT_BADGES[0], rule, repeat: true, max: 2, points: 20 }
+    expect(scoreboard([b], new Map([['a', runs]])).points.get('a')).toBe(40)
+  })
+  it('Deckel gilt für jede wiederholbare Regelart', () => {
+    const runs = Array.from({ length: 28 }, (_, d) => run(d, 10))
+    const rules: Rule[] = [
+      { type: 'sum', metric: 'km', window: 'all', min: 10 }, { type: 'sum', metric: 'km', window: 'run', min: 5 },
+      { type: 'streak', unit: 'day', min: 3, perWeek: 1 }, { type: 'time', km: 10, maxSec: 3600 }, { type: 'clock', from: 600, to: 800, min: 2 },
+    ]
+    for (const rule of rules) expect(evaluate({ rule, repeat: true, max: 3 }, 'a', runs, new Map()).count).toBe(3)
+  })
   it('Regeltexte', () => {
     expect(describe({ type: 'time', km: 10, maxSec: 3599 })).toBe('10 km in höchstens 59:59')
     expect(describe({ type: 'time', km: 21, maxSec: 7205 })).toBe('21 km in höchstens 2:00:05')

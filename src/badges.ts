@@ -20,6 +20,7 @@ export interface Badge {
   points: number
   active: boolean
   repeat: boolean // zählt jedes Mal neu statt nur einmal
+  max?: number // nur mit repeat: so oft höchstens, fehlt = unbegrenzt
   order: number
   rule: Rule
 }
@@ -56,17 +57,17 @@ const windowKey = (w: Window, r: Run) => {
 
 const EPS = 1e-9
 
-/** Zahl der Erfolge aus Datumsliste; ohne "repeat" höchstens einer, dann gilt der erste */
-function result(days: number[], progress: number, repeat: boolean): Earned {
+/** Zahl der Erfolge aus chronologischer Datumsliste, höchstens "limit"; es zählen die ersten */
+function result(days: number[], progress: number, limit: number): Earned {
   if (!days.length) return { ...NONE, progress: Math.min(1, Math.max(0, progress || 0)) }
-  return repeat
-    ? { count: days.length, last: days.at(-1)!, progress: 1 }
-    : { count: 1, last: days[0], progress: 1 }
+  const count = Math.min(days.length, limit)
+  return { count, last: days[count - 1], progress: 1 }
 }
 
 /** runs: Läufe der Person, chronologisch. all: Läufe aller Personen, für Rekorde. */
-export function evaluate(badge: Pick<Badge, 'rule' | 'repeat'>, person: string, runs: Run[], all: Map<string, Run[]>): Earned {
+export function evaluate(badge: Pick<Badge, 'rule' | 'repeat' | 'max'>, person: string, runs: Run[], all: Map<string, Run[]>): Earned {
   const { rule, repeat } = badge
+  const limit = !repeat ? 1 : badge.max && badge.max >= 1 ? badge.max : Infinity
   switch (rule.type) {
     case 'sum': {
       if (!(rule.min > 0)) return NONE
@@ -91,7 +92,7 @@ export function evaluate(badge: Pick<Badge, 'rule' | 'repeat'>, person: string, 
         }
         best = Math.max(best, v)
       }
-      return result(days.sort((a, b) => a - b), best / rule.min, repeat)
+      return result(days.sort((a, b) => a - b), best / rule.min, limit)
     }
     case 'streak': {
       if (!(rule.min >= 1)) return NONE
@@ -109,21 +110,21 @@ export function evaluate(badge: Pick<Badge, 'rule' | 'repeat'>, person: string, 
           // Wochenserien gelten an dem Tag, an dem das Wochensoll voll war
           return week ? [...perWeek.get(end)!].sort((a, b) => a - b)[need - 1] ?? weekStart(end) : end
         }))
-      return result(days, Math.max(0, ...s.map((x) => x.len)) / rule.min, repeat)
+      return result(days, Math.max(0, ...s.map((x) => x.len)) / rule.min, limit)
     }
     case 'time': {
       const m = rule.km * 1000
       const best = fastest(runs, m)
       if (!best) return NONE
       const hits = runs.filter((r) => (timeOver(r, m) ?? Infinity) <= rule.maxSec)
-      return result(hits.map(dayNo), rule.maxSec / best.sec, repeat)
+      return result(hits.map(dayNo), rule.maxSec / best.sec, limit)
     }
     case 'clock': {
       // from > to bedeutet über Mitternacht, z. B. 22:00 bis 04:00
       const inside = (m: number) => (rule.from <= rule.to ? m >= rule.from && m < rule.to : m >= rule.from || m < rule.to)
       const min = Math.max(1, rule.min)
       const hits = runs.filter((r) => inside(minuteOfDay(r)))
-      return result(hits.filter((_, i) => (i + 1) % min === 0).map(dayNo), hits.length / min, repeat)
+      return result(hits.filter((_, i) => (i + 1) % min === 0).map(dayNo), hits.length / min, limit)
     }
     case 'record': {
       const holder = recordHolder(rule, all)
@@ -133,6 +134,9 @@ export function evaluate(badge: Pick<Badge, 'rule' | 'repeat'>, person: string, 
       return rule.people.includes(person) ? { count: 1, last: null, progress: 1 } : NONE
   }
 }
+
+/** "je Mal, max. 5×" bzw. "Punkte" */
+export const pointsUnit = (b: Pick<Badge, 'repeat' | 'max'>) => (!b.repeat ? 'Punkte' : b.max ? `je Mal, max. ${b.max}×` : 'je Mal')
 
 /** Wer hält den Rekord? Bei Gleichstand, wer ihn zuerst aufgestellt hat. */
 export function recordHolder(rule: Extract<Rule, { type: 'record' }>, all: Map<string, Run[]>) {

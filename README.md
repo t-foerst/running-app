@@ -27,7 +27,8 @@ Für ein neues Jahr `YEAR` in `src/model.ts` und `Syncer.kt` ändern.
 | `.github/workflows/release.yml` | Testen, Veröffentlichen, APK-Release |
 
 Punkte und Abzeichen werden nirgends gespeichert, sondern aus Läufen und Regeln berechnet.
-Änderungen im Admin-Bereich wirken deshalb sofort und rückwirkend.
+Änderungen im Admin-Bereich wirken deshalb sofort und rückwirkend. Mehrfach erreichbare Abzeichen
+lassen sich dort pro Person deckeln (`max`), es zählen dann die ersten.
 
 ## Befehle
 

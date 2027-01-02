@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { DEFAULT_BADGES, describe, evaluate, METRIC, RECORD, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
+import { DEFAULT_BADGES, describe, evaluate, METRIC, pointsUnit, RECORD, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
 import { adminLogin, adminLogout, deleteBadge, getAccess, isDenied, newBadgeId, normPassword, removePerson, renamePerson, saveAccess, saveBadge, type Access } from '../db'
 import { fmtClock, fmtTime, normName, parseTime, type Person } from '../model'
 import { Avatar, back, ConfirmButton, Field, go, Page, parseNum, useData } from '../ui'
@@ -49,7 +49,7 @@ function Overview({ onLogout }: { onLogout: () => void }) {
       <ul className="admin-list">
         {badges.map((b) => (
           <li key={b.id}><a href={'#/admin/' + b.id}><Coin b={b} off={!b.active} /><div><b>{b.name}</b><span>{describe(b.rule)}</span></div>
-            <span className="pts"><strong>{b.points}</strong>{b.active ? (b.repeat ? 'je Mal' : 'Punkte') : 'aus'}</span></a></li>
+            <span className="pts"><strong>{b.points}</strong>{b.active ? pointsUnit(b) : 'aus'}</span></a></li>
         ))}
       </ul>
       {missing.length > 0 && (
@@ -136,7 +136,7 @@ function BadgeForm({ old }: { old?: Badge }) {
   const r = old?.rule
   const [f, setF] = useState({
     name: old?.name ?? '', emoji: old?.emoji ?? '🏅', desc: old?.desc ?? '', points: String(old?.points ?? 25),
-    active: old?.active ?? true, repeat: old?.repeat ?? false,
+    active: old?.active ?? true, repeat: old?.repeat ?? false, limit: old?.max ? String(old.max) : '',
     type: r?.type ?? ('sum' as Rule['type']),
     min: String(r && 'min' in r ? r.min : 10).replace('.', ','),
     metric: r?.type === 'sum' ? r.metric : ('km' as Metric),
@@ -151,7 +151,7 @@ function BadgeForm({ old }: { old?: Badge }) {
   })
   const [err, setErr] = useState('')
   const put = (x: Partial<typeof f>) => { setErr(''); setF({ ...f, ...x }) }
-  const text = (k: 'name' | 'emoji' | 'desc' | 'points' | 'min' | 'perWeek' | 'km' | 'max' | 'from' | 'to') => ({
+  const text = (k: 'name' | 'emoji' | 'desc' | 'points' | 'limit' | 'min' | 'perWeek' | 'km' | 'max' | 'from' | 'to') => ({
     value: f[k], onChange: (e: { target: { value: string } }) => put({ [k]: e.target.value }),
   })
 
@@ -180,8 +180,10 @@ function BadgeForm({ old }: { old?: Badge }) {
   const rule = build()
   const canRepeat = f.type !== 'record' && f.type !== 'manual'
   const repeat = canRepeat && f.repeat
+  const limit = repeat && f.limit.trim() ? parseNum(f.limit) : undefined // leer = unbegrenzt
+  const limitOk = limit === undefined || (Number.isInteger(limit) && limit >= 1)
   const winners = typeof rule === 'string' ? [] : people.flatMap((p) => {
-    const e = evaluate({ rule, repeat }, p.id, runsOf.get(p.id) ?? [], runsOf)
+    const e = evaluate({ rule, repeat, max: limitOk ? limit : undefined }, p.id, runsOf.get(p.id) ?? [], runsOf)
     return e.count ? [p.name + (e.count > 1 ? ` ×${e.count}` : '')] : []
   })
 
@@ -192,9 +194,10 @@ function BadgeForm({ old }: { old?: Badge }) {
     if (!f.emoji.trim()) return setErr('Bitte ein Emoji angeben.')
     if (!Number.isInteger(points)) return setErr('Punkte müssen eine ganze Zahl sein.')
     if (typeof rule === 'string') return setErr(rule)
+    if (!limitOk) return setErr('„Höchstens wie oft?“ muss leer oder eine ganze Zahl ab 1 sein.')
     write(saveBadge({
       id: old?.id ?? newBadgeId(), name: f.name.trim(), emoji: f.emoji.trim(), desc: f.desc.trim(), points,
-      active: f.active, repeat, rule, order: old?.order ?? Math.max(0, ...badges.map((b) => b.order + 1)),
+      active: f.active, repeat, max: limit, rule, order: old?.order ?? Math.max(0, ...badges.map((b) => b.order + 1)),
     }), 'Abzeichen gespeichert.')
     back()
   }
@@ -243,6 +246,7 @@ function BadgeForm({ old }: { old?: Badge }) {
         </div></fieldset>}
 
         {canRepeat && <label className="check"><input type="checkbox" checked={f.repeat} onChange={(e) => put({ repeat: e.target.checked })} /> Mehrfach erreichbar, jedes Mal neue Punkte</label>}
+        {repeat && <Field label="Höchstens wie oft?" hint="Pro Person im ganzen Jahr. Leer lassen für unbegrenzt."><input inputMode="numeric" placeholder="unbegrenzt" {...text('limit')} /></Field>}
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => put({ active: e.target.checked })} /> Aktiv</label>
 
         <div className="preview" aria-live="polite">

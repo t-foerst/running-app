@@ -1,4 +1,4 @@
-import { describe, type Badge, type Earned } from '../badges'
+import { describe, pointsUnit, type Badge, type Earned } from '../badges'
 import { fmtDay } from '../model'
 import { Avatar, Page, useData } from '../ui'
 
@@ -23,7 +23,7 @@ export function BadgesPage() {
             <li key={b.id} className={e?.count ? 'got' : ''}>
               <Coin b={b} off={!e?.count} />
               <div>
-                <h3>{b.name}{b.repeat && e && e.count > 1 && <em> ×{e.count}</em>}</h3>
+                <h3>{b.name}{b.repeat && e && e.count > 0 && (b.max || e.count > 1) && <em> {b.max ? `${e.count} von ${b.max}` : `×${e.count}`}</em>}</h3>
                 <p>{describe(b.rule)}</p>
                 {b.desc && <p className="muted">{b.desc}</p>}
                 <Progress b={b} e={e} />
@@ -34,7 +34,7 @@ export function BadgesPage() {
                   </div>
                 )}
               </div>
-              <span className="pts"><strong>{b.points}</strong>{b.repeat ? 'je Mal' : 'Punkte'}</span>
+              <span className="pts"><strong>{b.points}</strong>{pointsUnit(b)}</span>
             </li>
           )
         })}
