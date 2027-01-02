@@ -280,3 +280,21 @@ img.avatar { object-fit: cover; }
 .sorting .grip { cursor: grabbing; }
 .sort .dragged { position: relative; z-index: 2; box-shadow: 0 6px 20px #0005; }
 @media (prefers-reduced-motion: no-preference) { .sorting li:not(.dragged) { transition: transform .15s; } }
+
+/* Stufen */
+.levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 6px; margin-top: 12px; }
+.levels li { padding: 8px 6px; border: 1px solid var(--line); border-radius: 8px; text-align: center; color: var(--soft); font-size: 13px; line-height: 1.3; }
+.levels b { display: block; font: 600 18px/1.2 var(--head); color: var(--ink); }
+.levels span { display: block; }
+.levels .got { background: var(--lane); border-color: var(--track); color: var(--ink); }
+.next { margin-top: 4px; color: var(--soft); font-size: 13px; }
+.badges .next { font-size: 13px; }
+.holder ol small { display: block; font-size: 13px; }
+.level-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr 44px; gap: 8px; align-items: center; }
+.level-row.once { grid-template-columns: 1.3fr 1fr 44px; }
+.level-row + .level-row { margin-top: 8px; }
+.level-head { color: var(--soft); font-size: 14px; }
+.level-row button { height: 44px; padding: 0; border: 0; background: none; font-size: 24px; color: var(--track); }
+.level-row button:disabled { opacity: .3; }
+.off-list { margin-top: 32px; padding-top: 20px; border-top: 3px solid var(--line); }
+.off-list summary { min-height: 40px; font-weight: 600; cursor: pointer; }

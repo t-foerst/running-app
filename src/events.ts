@@ -1,4 +1,4 @@
-import { recordHolder, scoreboard, type Badge } from './badges'
+import { fullName, recordHolder, scoreboard, type Badge } from './badges'
 import { DUEL_KINDS, duelState, standings, type Duel, type DuelState } from './duels'
 import { dayDate, fmtKm, fmtPts, fmtTime, sum, type Person, type Run } from './model'
 import { names } from './recap'
@@ -52,12 +52,18 @@ export function news(people: Person[], badges: Badge[], badgesBefore: Badge[], b
   for (const p of people) {
     const fresh = allAfter.get(p.id)!.filter((r) => !old.has(r.id))
     const recent = fresh.filter((r) => now - r.start < RECENT)
-    const won = active.filter((x) => (b.earned.get(p.id)?.get(x.id)?.count ?? 0) > (a.earned.get(p.id)?.get(x.id)?.count ?? 0))
+    const won = active.filter((x) => {
+      const [is, was] = [b, a].map((s) => s.earned.get(p.id)?.get(x.id))
+      // Aufstieg um eine Stufe: gleich viele Erfolge, aber mehr Punkte
+      return (is?.count ?? 0) > (was?.count ?? 0) || (is?.points ?? 0) > (was?.points ?? 0)
+    })
       // Einen Rekord gewinnt nur, wer selbst gelaufen ist, nicht wer nach einer Löschung aufrückt
       .filter((x) => x.rule.type === 'manual' || fresh.length > 0)
     const manual = won.some((x) => x.rule.type === 'manual')
     const path = '#/p/' + p.id
-    const badgeText = won.length ? `Neu: ${quote(won)}` : ''
+    const label = (x: Badge) => fullName(x, b.earned.get(p.id)?.get(x.id)?.hits.at(-1)?.level)
+    const wonText = won.map((x) => `„${label(x)}“`).join(', ')
+    const badgeText = won.length ? `Neu: ${wonText}` : ''
 
     if (recent.length === 1) {
       const r = recent[0]
@@ -69,10 +75,10 @@ export function news(people: Person[], badges: Badge[], badgesBefore: Badge[], b
     if (won.length) {
       // Beim Aufstieg in die nächste Wochenstufe fällt die vorige weg
       const moved = active.filter((x) => won.includes(x) || x.rule.type === 'weekly')
-      const points = sum(moved, (x) => x.points * ((b.earned.get(p.id)?.get(x.id)?.count ?? 0) - (a.earned.get(p.id)?.get(x.id)?.count ?? 0)))
-      out.push({ kind: 'badges', to: p.id, title: won.length === 1 ? `Abzeichen geschafft: ${won[0].name}` : `${won.length} Abzeichen geschafft`, body: `${won.length > 1 ? quote(won) + '. ' : ''}+${fmtPts(points)} Punkte`, path: '#/badges' })
+      const points = sum(moved, (x) => (b.earned.get(p.id)?.get(x.id)?.points ?? 0) - (a.earned.get(p.id)?.get(x.id)?.points ?? 0))
+      out.push({ kind: 'badges', to: p.id, title: won.length === 1 ? `Abzeichen geschafft: ${label(won[0])}` : `${won.length} Abzeichen geschafft`, body: `${won.length > 1 ? wonText + '. ' : ''}+${fmtPts(points)} Punkte`, path: '#/badges' })
       if (recent.length || manual) {
-        out.push({ kind: 'badges', not: p.id, ...(recent.length ? { unless: 'runs' as const } : {}), title: `${p.name} hat ${won.length === 1 ? `${quote(won)} geschafft` : `${won.length} Abzeichen geschafft`}`, body: won.length > 1 ? quote(won) : won[0].desc || `${won[0].points} Punkte`, path })
+        out.push({ kind: 'badges', not: p.id, ...(recent.length ? { unless: 'runs' as const } : {}), title: `${p.name} hat ${won.length === 1 ? `${wonText} geschafft` : `${won.length} Abzeichen geschafft`}`, body: won.length > 1 ? wonText : won[0].desc || `+${fmtPts(points)} Punkte`, path })
       }
     }
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CATEGORIES, categoryOf, describe, GROUPS, groupOf, pointsUnit, recordTable, recordValue, type Badge, type Earned, type Hit } from '../badges'
+import { CATEGORIES, categoryOf, describeBadge, GROUPS, groupOf, hasLevels, levelLabel, pointsUnit, recordTable, recordValue, topPoints, type Badge, type Earned, type Hit } from '../badges'
 import { dayDate, dayNo, fmtDay, fmtKm, fmtPts, fmtTime, sum, timeOver, weekNo, weekStart, type Person, type Run } from '../model'
 import { Avatar, Page, useData } from '../ui'
 
@@ -22,7 +22,7 @@ export function BadgesPage({ category }: { category?: string }) {
       {active.length === 0 && <div className="empty"><p>Noch keine Abzeichen angelegt. Das geht im Admin-Bereich.</p><a className="btn" href="#/admin">Zum Admin-Bereich</a></div>}
       <Tiles list={active} base="#/badges/" side={(list) => {
         const have = list.filter((b) => mine?.get(b.id)?.count)
-        return <><strong>{have.length}/{list.length}</strong>{fmtPts(sum(have, (b) => b.points * mine!.get(b.id)!.count))} Punkte</>
+        return <><strong>{have.length}/{list.length}</strong>{fmtPts(sum(have, (b) => mine!.get(b.id)!.points))} Punkte</>
       }} />
       <p className="muted">Laufpunkte gibt es für jeden Lauf: Kilometer × (km/h)² ÷ 100. 10 km in einer Stunde bringen also 10 Punkte.</p>
     </Page>
@@ -82,21 +82,23 @@ function CategoryPage({ title, list }: { title: string; list: Badge[] }) {
 function BadgeCard({ b, pokal }: { b: Badge; pokal: boolean }) {
   const { people, score, me } = useData()
   const e = score.earned.get(me)?.get(b.id)
+  const levels = hasLevels(b)
   const holders = people.map((p) => ({ p, e: score.earned.get(p.id)?.get(b.id) }))
     .filter((x): x is { p: Person; e: Earned } => !!x.e?.count)
-    .sort((x, y) => y.e.count - x.e.count || (x.e.hits[0]?.day ?? 0) - (y.e.hits[0]?.day ?? 0))
+    .sort((x, y) => (levels ? y.e.points - x.e.points : y.e.count - x.e.count) || (x.e.hits[0]?.day ?? 0) - (y.e.hits[0]?.day ?? 0))
   return (
     <li>
       <div className="badge-head">
         <Coin b={b} off={!e?.count} />
         <div>
-          <h3>{b.name}{b.repeat && e && e.count > 0 && (b.max || e.count > 1) && <em> {b.max ? `${e.count} von ${b.max}` : `×${e.count}`}</em>}</h3>
-          <p>{describe(b.rule)}</p>
+          <h3>{b.name}{b.repeat && !levels && e && e.count > 0 && (b.max || e.count > 1) && <em> {b.max ? `${e.count} von ${b.max}` : `×${e.count}`}</em>}</h3>
+          <p>{describeBadge(b)}</p>
           {b.desc && <p className="muted">{b.desc}</p>}
           <Progress b={b} e={e} />
         </div>
-        <span className="pts"><strong>{b.points}</strong>{pointsUnit(b)}</span>
+        <span className="pts"><strong>{topPoints(b)}</strong>{pointsUnit(b)}</span>
       </div>
+      {levels && <Levels b={b} e={e} />}
       {pokal ? <Ranking b={b} /> : holders.length > 0
         ? <div className="holders">{holders.map((x) => <Holder key={x.p.id} b={b} {...x} />)}</div>
         : <p className="nobody">Hat noch niemand geschafft.</p>}
@@ -104,10 +106,29 @@ function BadgeCard({ b, pokal }: { b: Badge; pokal: boolean }) {
   )
 }
 
+/** Alle Stufen mit Punkten; hervorgehoben, was man selbst schon geschafft hat */
+function Levels({ b, e }: { b: Badge; e?: Earned }) {
+  return (
+    <ol className="levels" aria-label="Stufen">
+      {b.levels!.map((l, i) => {
+        const n = e?.hits.filter((h) => h.level === i).length ?? 0
+        const got = (e?.best ?? -1) >= i
+        return (
+          <li key={l.at} className={got ? 'got' : ''}>
+            <b>{levelLabel(b.rule, l.at)}</b>
+            <span>{l.points} Punkte</span>
+            <span>{b.repeat ? (l.max ? `${n} von ${l.max}` : `${n}×`) : got ? 'geschafft' : 'offen'}</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 /** Eine Person mit allen ihren Erfolgen; aufgeklappt sieht man jeden einzeln */
 function Holder({ b, p, e }: { b: Badge; p: Person; e: Earned }) {
   const { me } = useData()
-  const row = <><Avatar p={p} size={30} /><b>{p.id === me ? 'Du' : p.name}</b>{e.count > 1 && <em>×{e.count}</em>}<span>{e.last === null ? 'Verliehen' : fmtDay(e.last)}</span></>
+  const row = <><Avatar p={p} size={30} /><b>{p.id === me ? 'Du' : p.name}</b>{b.repeat && e.count > 1 && <em>×{e.count}</em>}<span>{e.best !== undefined && hasLevels(b) && <strong>{levelLabel(b.rule, b.levels![e.best].at)}</strong>}{e.last === null ? 'Verliehen' : fmtDay(e.last)}</span></>
   if (!e.hits.length) return <div className="holder"><div className="holder-row">{row}</div></div>
   return (
     <details className="holder">
@@ -121,8 +142,8 @@ function HitRow({ b, h, n, person }: { b: Badge; h: Hit; n: number; person: stri
   const { runsOf } = useData()
   const runs = runsOf.get(person) ?? []
   const r = runs.find((x) => x.id === h.run)
-  const text = r ? runText(b, r) : b.rule.type === 'weekly' ? weekText(h.day, runs) : ''
-  const body = <><span>{n}.</span><b>{fmtDay(h.day)}</b><span>{text}</span></>
+  const text = r ? runText(b, r) : b.rule.type === 'weekly' ? weekText(h.day, runs) : b.levels && h.level !== undefined ? levelLabel(b.rule, b.levels[h.level].at) : ''
+  const body = <><span>{n}.</span><b>{fmtDay(h.day)}</b><span>{text}{b.levels && h.level !== undefined && <small>{b.repeat ? '+' : ''}{b.levels[h.level].points} Punkte</small>}</span></>
   return <li>{r ? <a href={'#/run/' + r.id}>{body}</a> : <div>{body}</div>}</li>
 }
 function runText(b: Badge, r: Run) {
@@ -162,7 +183,9 @@ function Ranking({ b }: { b: Badge }) {
 }
 
 function Progress({ b, e }: { b: Badge; e?: Earned }) {
-  if (!e || e.count || b.rule.type === 'record' || b.rule.type === 'manual' || e.progress <= 0) return null
+  const next = hasLevels(b) && e?.next !== undefined ? b.levels![e.next] : null
+  if (!e || (e.count && !next) || b.rule.type === 'record' || b.rule.type === 'manual' || e.progress <= 0) return null
   const pct = Math.min(99, Math.floor(e.progress * 100))
-  return <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Dein Fortschritt"><i style={{ width: pct + '%' }} /></div>
+  const label = next ? `Nächste Stufe: ${levelLabel(b.rule, next.at)}` : 'Dein Fortschritt'
+  return <><div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}><i style={{ width: pct + '%' }} /></div>{next && <p className="next">{label}</p>}</>
 }

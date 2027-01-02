@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { fullName } from '../badges'
 import { setEmoji, setPhoto } from '../db'
 import { wins } from '../duels'
 import { portrait } from '../image'
@@ -75,7 +76,7 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
       <h2>Abzeichen</h2>
       {got.length ? (
         <ul className="coins">
-          {got.map((b) => { const n = score.earned.get(id)!.get(b.id)!.count; return <li key={b.id}><Coin b={b} /><span>{b.name}{n > 1 && ` ×${n}`}</span></li> })}
+          {got.map((b) => { const e = score.earned.get(id)!.get(b.id)!, n = b.repeat ? e.count : 1; return <li key={b.id}><Coin b={b} /><span>{fullName(b, e.best)}{n > 1 && ` ×${n}`}</span></li> })}
         </ul>
       ) : <p className="muted">Noch keine.</p>}
       <a className="btn wide" href="#/badges">Alle Abzeichen ansehen</a>

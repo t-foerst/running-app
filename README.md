@@ -34,15 +34,18 @@ lassen sich dort pro Person deckeln (`max`), es zählen dann die ersten.
 ### Punkte
 
 - **Laufpunkte:** km × (km/h)² / 100 je Lauf, auf eine Nachkommastelle gerundet.
-- **Abzeichen:** nach Kategorien sortiert; Kategorie und Abschnitt (Wanderpokal, mehrfach,
-  einmal) ergeben sich aus der Regel. Die Reihenfolge lässt sich im Admin-Bereich durch Ziehen ändern.
-  Bei den Wochenstufen (2 Läufe +3, 3 Läufe +6, … ab 7 Läufen +18) zählt je Woche nur die höchste.
+- **Abzeichen:** nach Kategorien sortiert; Kategorie und Abschnitt (Wanderpokal, mehrfach, einmal)
+  ergeben sich aus der Regel. Die Reihenfolge lässt sich im Admin-Bereich durch Ziehen ändern.
+- **Stufen:** Ein Abzeichen kann mehrere Zielwerte mit eigenen Punkten haben (5, 10, 21, 42 km). Es
+  zählt immer die höchste erreichte: bei mehrfach holbaren je Lauf, Woche oder Serie, sonst einmal
+  insgesamt. Wanderpokale und von Hand verliehene Abzeichen haben keine Stufen.
 - **Duelle:** Alle setzen gleich viel, der Sieger bekommt die Einsätze der anderen, bei Gleichstand
   wird geteilt. Annehmen geht bis zum Ende des ersten Tages, Zusagen sind endgültig. Abgerechnet wird
   nach dem letzten Tag; später eingehende Läufe aus dem Zeitraum ändern das Ergebnis noch.
 
 Ändern sich die Standard-Abzeichen im Code, bietet der Admin-Bereich an, sie zu übernehmen. Von
-allein ändert sich in der Datenbank nichts.
+allein ändert sich in der Datenbank nichts. Neue Abzeichen mit Stufen übernehmen dabei Zielwerte,
+Punkte und Deckel der einzelnen Abzeichen, die sie ersetzen (`upgrade` in `src/badges.ts`).
 
 ### Bilder
 

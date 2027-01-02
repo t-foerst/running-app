@@ -21,6 +21,12 @@ describe('Neuigkeiten', () => {
     expect(notes[0]).toMatchObject({ kind: 'runs', not: 'anna', title: 'Anna ist 10,0 km gelaufen', body: '55:00, 5:30 /km. Neu: „Zehner“' })
     expect(notes[1]).toMatchObject({ kind: 'badges', to: 'anna', title: 'Abzeichen geschafft: Zehner', body: '+15 Punkte' })
   })
+  it('Aufstieg in die nächste Wochenstufe meldet nur den Zuwachs', () => {
+    const week: Badge = { ...badge('Woche', 3, { type: 'weekly', min: 2 }, true), levels: [{ at: 2, points: 3 }, { at: 3, points: 6 }] }
+    const two = [run('anna', '2027-03-08', 4), run('anna', '2027-03-09', 4)]
+    const notes = diff([week], two, [...two, run('anna', '2027-03-10', 4)])
+    expect(notes.find((x) => x.to === 'anna')).toMatchObject({ title: 'Abzeichen geschafft: Woche (3 Läufe)', body: '+3 Punkte' })
+  })
   it('nichts geändert, nichts gemeldet; auch bei geänderter Regel', () => {
     const r = [run('anna', '2027-03-10', 10)]
     expect(diff([ten], r, r)).toEqual([])

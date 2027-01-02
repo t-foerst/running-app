@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest'
-import { categoryOf, DEFAULT_BADGES, describe, evaluate, groupOf, recordHolder, reorder, scoreboard, type Rule } from './badges'
+import { categoryOf, DEFAULT_BADGES, describe, evaluate, groupOf, recordHolder, reorder, scoreboard, upgrade, type Badge, type Rule } from './badges'
 import { daysLeft, dayStreak, fastest, inChallenge, inPeriod, isOver, parseTime, personStats, runPoints, timeOver, trend, type Run } from './model'
 
 let n = 0
@@ -130,7 +130,7 @@ group('Sonstiges', () => {
     expect(scoreboard(DEFAULT_BADGES, new Map([['a', []]])).points.get('a')).toBe(0)
   })
   it('Punkte: Anzahl mal Wert, inaktive zählen nicht', () => {
-    const b = DEFAULT_BADGES.filter((x) => ['lauf-5', 'erster'].includes(x.id))
+    const b = DEFAULT_BADGES.filter((x) => ['stufen-lauf', 'erster'].includes(x.id))
     const all = new Map([['a', [run(0, 5), run(1, 6)]]])
     expect(scoreboard(b, all).points.get('a')).toBe(31)
     expect(scoreboard(b.map((x) => ({ ...x, active: false })), all).points.get('a')).toBe(11)
@@ -188,14 +188,68 @@ group('Laufpunkte, Wochenstufen und neue Pokale', () => {
   })
   it('Kategorien', () => {
     const of = (id: string) => categoryOf(DEFAULT_BADGES.find((b) => b.id === id)!)
-    expect(['lauf-10', '5k-25', 'woche-3', 'berg', 'erster'].map(of)).toEqual(['distanz', 'tempo', 'woche', 'extra', 'extra'])
-    expect(['km-100', 'monat-100'].map(of)).toEqual(['distanz', 'woche'])
+    expect(['stufen-lauf', 'stufen-5k', 'stufen-woche', 'stufen-berg', 'erster'].map(of)).toEqual(['distanz', 'tempo', 'woche', 'extra', 'extra'])
+    expect(['km-100', 'stufen-monat'].map(of)).toEqual(['distanz', 'woche'])
     expect(['rekord-5k', 'rekord-lang', 'rekord-km', 'rekord-laeufe', 'rekord-wochen'].map(of)).toEqual(['tempo', 'distanz', 'distanz', 'woche', 'woche'])
-    expect(['rekord-5k', 'lauf-10', '5k-25'].map((id) => groupOf(DEFAULT_BADGES.find((b) => b.id === id)!))).toEqual(['pokal', 'mehrfach', 'einmal'])
+    expect(['rekord-5k', 'stufen-lauf', 'stufen-5k'].map((id) => groupOf(DEFAULT_BADGES.find((b) => b.id === id)!))).toEqual(['pokal', 'mehrfach', 'einmal'])
   })
   it('Umsortieren lässt andere Abzeichen an ihrem Platz, auch bei doppelten Nummern', () => {
     const list = ['a', 'b', 'c', 'd'].map((id, i) => ({ ...DEFAULT_BADGES[0], id, order: [0, 1, 1, 2][i] }))
     const after = new Map([...list.map((b) => [b.id, b.order] as const), ...reorder(list, ['d', 'a']).map((x) => [x.id, x.order] as const)])
     expect([...after].sort((x, y) => x[1] - y[1])).toEqual([['d', 0], ['b', 1], ['c', 2], ['a', 3]])
+  })
+})
+
+group('Stufen', () => {
+  const lv = (rule: Rule, repeat: boolean, levels: [number, number, number?][], runs: Run[]) =>
+    evaluate({ rule, repeat, levels: levels.map(([at, points, max]) => ({ at, points, ...(max && { max }) })) }, 'a', runs, new Map())
+  const dist: Rule = { type: 'sum', metric: 'km', window: 'run', min: 5 }
+  const D: [number, number][] = [[5, 5], [10, 20], [21, 95]]
+  it('jeder Lauf bringt die Punkte seiner höchsten Stufe', () => {
+    const e = lv(dist, true, D, [run(0, 4), run(1, 6), run(2, 12), run(3, 10)])
+    expect(e).toMatchObject({ count: 3, points: 45, best: 1, next: 2, last: MON + 3 })
+    expect(e.hits.map((h) => h.level)).toEqual([0, 1, 1])
+    expect(e.progress).toBeCloseTo(12 / 21)
+  })
+  it('ausgeschöpfte Stufe: die nächstniedrigere zählt', () => {
+    const runs = [0, 1, 2, 3].map((d) => run(d, 10))
+    expect(lv(dist, true, [[5, 5, 1], [10, 20, 2]], runs)).toMatchObject({ count: 3, points: 45 })
+  })
+  it('einmalig: höchste Stufe zählt, jede mit ihrem ersten Datum', () => {
+    const rule: Rule = { type: 'time', km: 5, maxSec: 1799 }
+    const e = lv(rule, false, [[1799, 20], [1499, 50], [1199, 120]], [run(0, 5, 29), run(1, 5, 24), run(2, 5, 28)])
+    expect(e).toMatchObject({ points: 50, best: 1, next: 2 })
+    expect(e.hits.map((h) => [h.level, h.day - MON])).toEqual([[0, 0], [1, 1]])
+    expect(e.progress).toBeCloseTo(1199 / 1440)
+  })
+  it('Serien, Uhrzeiten und Gesamtkilometer', () => {
+    const daily = Array.from({ length: 8 }, (_, d) => run(d, 5, 30, { at: 360 }))
+    expect(lv({ type: 'streak', unit: 'day', min: 3, perWeek: 1 }, true, [[3, 15], [7, 85]], [...daily, run(20, 5), run(21, 5), run(22, 5)]).points).toBe(100)
+    expect(lv({ type: 'clock', from: 240, to: 420, min: 2 }, true, [[2, 5], [5, 15], [9, 30]], daily)).toMatchObject({ points: 15, count: 2 })
+    expect(lv({ type: 'sum', metric: 'km', window: 'all', min: 10 }, true, [[10, 5], [40, 30]], daily)).toMatchObject({ points: 30, last: MON + 7 })
+  })
+  it('ohne Läufe und alles geschafft', () => {
+    expect(lv(dist, true, D, [])).toMatchObject({ count: 0, points: 0, progress: 0, next: 0, last: null })
+    const e = lv(dist, true, D, [run(0, 30)])
+    expect([e.points, e.next, e.progress]).toEqual([95, undefined, 1])
+  })
+  const old = (id: string, points: number, rule: Rule, x: Partial<Badge> = {}): Badge => ({ id, name: id, emoji: 'x', desc: '', points, active: true, repeat: true, order: 3, rule, ...x })
+  const km = (min: number): Rule => ({ type: 'sum', metric: 'km', window: 'run', min })
+  it('Umstellung fasst gleichartige Abzeichen zusammen, Läufe bleiben gleich viel wert', () => {
+    const before = [old('lauf-5', 5, km(5), { max: 5 }), old('eigenes', 9, km(15)), old('lauf-10', 15, km(10)), old('lauf-hm', 75, km(21)), old('lauf-m', 250, km(42), { active: false }), old('km-100', 50, { type: 'sum', metric: 'km', window: 'all', min: 100 })]
+    const { add, off } = upgrade(before)
+    expect(off.map((b) => b.id).sort()).toEqual(['eigenes', 'lauf-10', 'lauf-5', 'lauf-hm'])
+    const b = add.find((x) => x.id === 'stufen-lauf')!
+    expect(b.levels).toEqual([{ at: 5, points: 5, max: 5 }, { at: 10, points: 20 }, { at: 15, points: 29 }, { at: 21, points: 104 }, { at: 42, points: 345 }])
+    expect(b.order).toBe(3)
+    const all = new Map([['a', [run(0, 6), run(1, 11), run(2, 16), run(3, 25)]]])
+    expect(scoreboard([b], all).parts.get('a')!.badges).toBe(scoreboard(before.slice(0, 4), all).parts.get('a')!.badges)
+    const after = [...before.map((x) => ({ ...x, active: x.active && !off.includes(x) })), ...add]
+    expect(upgrade(after)).toEqual({ add: [], off: [] })
+  })
+  it('Umstellung der Wochenstufen behält ihre Punkte', () => {
+    const { add, off } = upgrade([2, 3].map((n) => old('woche-' + n, n, { type: 'weekly', min: n, max: n })))
+    expect(off).toHaveLength(2)
+    expect(add.find((x) => x.id === 'stufen-woche')!.levels!.map((l) => l.points)).toEqual([2, 3, 9, 12, 15, 18])
   })
 })
