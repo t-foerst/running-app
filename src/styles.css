@@ -263,15 +263,7 @@ img.avatar { object-fit: cover; }
 .badge-group > .muted { margin-bottom: 12px; }
 .badge-group + .badge-group { margin-top: 32px; padding-top: 24px; border-top: 3px solid var(--line); }
 .top + .badge-group { margin-top: 8px; }
-.badges > .trophy { padding: 22px 16px 10px; border: 2px solid var(--gold); text-align: center; }
-.trophy > .coin { width: 92px; height: 92px; margin: 0 auto 10px; font-size: 46px; }
-.trophy h3 { font: 700 28px/1.1 var(--head); }
-.trophy-pts { color: var(--soft); }
-.trophy-pts strong { font-size: 24px; color: var(--ink); }
-.trophy .holders { text-align: left; }
-.trophy .first .holder-row { min-height: 64px; }
-.trophy .first b { font-size: 18px; }
-.trophy .first span strong { font-size: 22px; }
+.pokal .badges > li { border: 2px solid var(--gold); }
 
 /* Sortieren im Admin-Bereich */
 .muted + .badge-group { margin-top: 20px; }

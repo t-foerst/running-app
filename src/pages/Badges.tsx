@@ -74,25 +74,12 @@ function CategoryPage({ title, list }: { title: string; list: Badge[] }) {
   return (
     <Page title={title} sub>
       {list.length === 0 && <p className="muted">Hier gibt es gerade keine Abzeichen.</p>}
-      <Groups list={list}>{(mine, pokal) => <ul className="badges">{mine.map((b) => (pokal ? <Trophy key={b.id} b={b} /> : <BadgeCard key={b.id} b={b} />))}</ul>}</Groups>
+      <Groups list={list}>{(mine, pokal) => <ul className="badges">{mine.map((b) => <BadgeCard key={b.id} b={b} pokal={pokal} />)}</ul>}</Groups>
     </Page>
   )
 }
 
-function Trophy({ b }: { b: Badge }) {
-  const { score, me } = useData()
-  return (
-    <li className="trophy">
-      <Coin b={b} off={![...score.earned.values()].some((m) => m.get(b.id)?.count)} />
-      <h3>{b.name}</h3>
-      <p>{describe(b.rule)}</p>
-      <p className="trophy-pts"><strong>{b.points}</strong> Punkte{score.earned.get(me)?.get(b.id)?.count ? ', gerade bei dir' : ''}</p>
-      <Ranking b={b} />
-    </li>
-  )
-}
-
-function BadgeCard({ b }: { b: Badge }) {
+function BadgeCard({ b, pokal }: { b: Badge; pokal: boolean }) {
   const { people, score, me } = useData()
   const e = score.earned.get(me)?.get(b.id)
   const holders = people.map((p) => ({ p, e: score.earned.get(p.id)?.get(b.id) }))
@@ -110,7 +97,7 @@ function BadgeCard({ b }: { b: Badge }) {
         </div>
         <span className="pts"><strong>{b.points}</strong>{pointsUnit(b)}</span>
       </div>
-      {holders.length > 0
+      {pokal ? <Ranking b={b} /> : holders.length > 0
         ? <div className="holders">{holders.map((x) => <Holder key={x.p.id} b={b} {...x} />)}</div>
         : <p className="nobody">Hat noch niemand geschafft.</p>}
     </li>
@@ -164,7 +151,7 @@ function Ranking({ b }: { b: Badge }) {
         return (
           <li key={x.person} className={'holder' + (i === 0 ? ' first' : '')}>
             <a className="holder-row" href={x.run ? '#/run/' + x.run : '#/p/' + x.person}>
-              <i>{i + 1}</i><Avatar p={p} size={i === 0 ? 44 : 30} /><b>{x.person === me ? 'Du' : p?.name}</b>
+              <i>{i + 1}</i><Avatar p={p} size={30} /><b>{x.person === me ? 'Du' : p?.name}</b>
               <span><strong>{recordValue(rule, x.score)}</strong>{fmtDay(x.day)}</span>
             </a>
           </li>
