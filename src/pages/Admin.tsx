@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { DEFAULT_BADGES, describe, evaluate, METRIC, pointsUnit, RECORD, RETIRED, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
-import { adminLogin, adminLogout, deleteBadge, getAccess, isDenied, newBadgeId, normPassword, removePerson, renamePerson, saveAccess, saveBadge, type Access } from '../db'
+import { CATEGORIES, categoryOf, DEFAULT_BADGES, describe, evaluate, METRIC, pointsUnit, RECORD, reorder, RETIRED, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
+import { adminLogin, adminLogout, deleteBadge, getAccess, isDenied, newBadgeId, normPassword, removePerson, renamePerson, saveAccess, saveBadge, saveOrder, type Access } from '../db'
 import { fmtClock, fmtTime, normName, parseTime, type Person } from '../model'
 import { Avatar, back, ConfirmButton, Field, go, Page, parseNum, useData } from '../ui'
-import { Coin } from './Badges'
+import { Coin, Groups, Tiles } from './Badges'
+import { SortList } from './Sort'
 
 export function Admin({ id }: { id?: string }) {
   const [ok, setOk] = useState(localStorage.getItem('admin') === '1')
   const { badges } = useData()
   if (!ok) return <Gate onOk={() => { localStorage.setItem('admin', '1'); setOk(true) }} />
+  const category = CATEGORIES.find(([c]) => c === id)
+  if (category) return <CategoryAdmin title={category[2]} list={badges.filter((b) => categoryOf(b) === id)} />
   if (id) {
     const b = badges.find((x) => x.id === id)
     if (id !== 'new' && !b) return <Page title="Abzeichen" sub><p>Dieses Abzeichen gibt es nicht (mehr).</p></Page>
@@ -55,16 +58,31 @@ function Overview({ onLogout }: { onLogout: () => void }) {
           <button className="btn primary" onClick={() => write(Promise.all([...missing, ...retired.map((b) => ({ ...b, active: false }))].map(saveBadge)), 'Abzeichen aktualisiert.')}>Übernehmen</button>
         </section>
       )}
-      <ul className="admin-list">
-        {badges.map((b) => (
-          <li key={b.id}><a href={'#/admin/' + b.id}><Coin b={b} off={!b.active} /><div><b>{b.name}</b><span>{describe(b.rule)}</span></div>
-            <span className="pts"><strong>{b.points}</strong>{b.active ? pointsUnit(b) : 'aus'}</span></a></li>
-        ))}
-      </ul>
+      <Tiles list={badges} base="#/admin/" side={(list) => {
+        const off = list.filter((b) => !b.active).length
+        return <><strong>{list.length}</strong>{off ? `${off} aus` : 'Abzeichen'}</>
+      }} />
       <h2>Personen</h2>
       <ul className="admin-list">{people.map((p) => <PersonRow key={p.id} p={p} />)}</ul>
       <h2>Passwörter</h2>
       <Passwords onDenied={onLogout} />
+    </Page>
+  )
+}
+
+/** Aufgebaut wie die Seite, die alle sehen; antippen bearbeitet, am Griff ziehen sortiert */
+function CategoryAdmin({ title, list }: { title: string; list: Badge[] }) {
+  const { badges, write } = useData()
+  return (
+    <Page title={title} sub action={<a className="btn primary" href="#/admin/new">Neu</a>}>
+      <p className="muted">Antippen zum Bearbeiten, am Griff ziehen zum Sortieren. Die Reihenfolge gilt für alle.</p>
+      {list.length === 0 && <p>Hier gibt es keine Abzeichen mehr.</p>}
+      <Groups list={list}>{(mine) => (
+        <SortList items={mine} onSort={(ids) => write(saveOrder(reorder(badges, ids)))}>{(b) => (
+          <a href={'#/admin/' + b.id}><Coin b={b} off={!b.active} /><div><h3>{b.name}</h3><p>{describe(b.rule)}</p></div>
+            <span className="pts"><strong>{b.points}</strong>{b.active ? pointsUnit(b) : 'aus'}</span></a>
+        )}</SortList>
+      )}</Groups>
     </Page>
   )
 }

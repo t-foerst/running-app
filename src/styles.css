@@ -257,3 +257,34 @@ img.avatar { object-fit: cover; }
 .thumbs img { display: block; width: 76px; height: 76px; object-fit: cover; border-radius: 8px; }
 .thumbs i { position: absolute; top: 4px; right: 4px; width: 24px; border-radius: 50%; background: #000a; color: #fff; font-style: normal; line-height: 24px; }
 .portrait { display: grid; gap: 10px; justify-items: start; margin-bottom: 10px; }
+
+/* Abschnitte innerhalb einer Kategorie */
+.badge-group > h2 { margin: 0; }
+.badge-group > .muted { margin-bottom: 12px; }
+.badge-group + .badge-group { margin-top: 32px; padding-top: 24px; border-top: 3px solid var(--line); }
+.top + .badge-group { margin-top: 8px; }
+.badges > .trophy { padding: 22px 16px 10px; border: 2px solid var(--gold); text-align: center; }
+.trophy > .coin { width: 92px; height: 92px; margin: 0 auto 10px; font-size: 46px; }
+.trophy h3 { font: 700 28px/1.1 var(--head); }
+.trophy-pts { color: var(--soft); }
+.trophy-pts strong { font-size: 24px; color: var(--ink); }
+.trophy .holders { text-align: left; }
+.trophy .first .holder-row { min-height: 64px; }
+.trophy .first b { font-size: 18px; }
+.trophy .first span strong { font-size: 22px; }
+
+/* Sortieren im Admin-Bereich */
+.muted + .badge-group { margin-top: 20px; }
+.sort { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.sort li { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.pokal .sort li { border: 2px solid var(--gold); }
+.sort a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 0 12px 14px; text-decoration: none; }
+.sort a:last-child { padding-right: 14px; }
+.sort a > div { flex: 1; min-width: 0; }
+.sort p { color: var(--soft); font-size: 15px; line-height: 1.3; }
+.grip { flex: none; width: 48px; border: 0; background: none; color: var(--soft); cursor: grab; touch-action: none; }
+.grip svg { width: 24px; height: 24px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sorting { user-select: none; -webkit-user-select: none; }
+.sorting .grip { cursor: grabbing; }
+.sort .dragged { position: relative; z-index: 2; box-shadow: 0 6px 20px #0005; }
+@media (prefers-reduced-motion: no-preference) { .sorting li:not(.dragged) { transition: transform .15s; } }

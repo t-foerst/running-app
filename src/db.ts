@@ -209,4 +209,9 @@ export async function saveAccess(a: Access) {
 export const adminLogout = async () => deleteDoc(doc(db, 'admins', await ready))
 export const newBadgeId = () => doc(badges).id
 export const saveBadge = ({ id, ...b }: Badge) => setDoc(doc(badges, id), b)
+export const saveOrder = (list: { id: string; order: number }[]) => {
+  const batch = writeBatch(db)
+  for (const { id, order } of list) batch.update(doc(badges, id), { order })
+  return batch.commit()
+}
 export const deleteBadge = (id: string) => deleteDoc(doc(badges, id))

@@ -250,23 +250,43 @@ export function scoreboard(badges: Badge[], all: Map<string, Run[]>, duels: Map<
 }
 
 // ---------- Kategorien ----------
-export type Category = 'distanz' | 'tempo' | 'woche' | 'pokale' | 'extra'
+export type Category = 'distanz' | 'tempo' | 'woche' | 'extra'
 export const CATEGORIES: [Category, string, string, string][] = [
   ['distanz', '📏', 'Distanzen', 'Weite Läufe und gesammelte Kilometer'],
   ['tempo', '⚡', 'Schnelligkeit', 'Strecken unter einer bestimmten Zeit'],
-  ['woche', '📆', 'Regelmäßigkeit', 'Läufe pro Woche und Serien'],
-  ['pokale', '🏆', 'Wanderpokale', 'Gehören immer nur einer Person'],
+  ['woche', '📆', 'Regelmäßigkeit', 'Läufe und Kilometer pro Zeitraum, Serien'],
   ['extra', '🎖️', 'Besonderes', 'Höhenmeter, Uhrzeiten und alles andere'],
 ]
 /** Ergibt sich aus der Regel, damit selbst angelegte Abzeichen von allein richtig landen */
 export function categoryOf({ rule }: Pick<Badge, 'rule'>): Category {
   switch (rule.type) {
-    case 'record': return 'pokale'
+    case 'record': return rule.what === 'fastest' ? 'tempo' : rule.what === 'climb' ? 'extra' : rule.what === 'longest' || rule.what === 'total' ? 'distanz' : 'woche'
     case 'time': return 'tempo'
     case 'weekly': case 'streak': return 'woche'
-    case 'sum': return rule.metric === 'km' ? 'distanz' : rule.metric === 'elev' || rule.metric === 'minutes' || rule.min <= 1 ? 'extra' : 'woche'
+    // Kilometer in einer Zeitspanne belohnen das Dranbleiben, nicht den weiten Lauf
+    case 'sum': return rule.metric === 'km' ? (rule.window === 'run' || rule.window === 'all' ? 'distanz' : 'woche') : rule.metric === 'elev' || rule.metric === 'minutes' || rule.min <= 1 ? 'extra' : 'woche'
     default: return 'extra'
   }
+}
+
+export type Group = 'pokal' | 'mehrfach' | 'einmal'
+/** Abschnitte innerhalb einer Kategorie, in dieser Reihenfolge */
+export const GROUPS: [Group, string, string][] = [
+  ['pokal', 'Wanderpokale', 'Gehören immer nur einer Person, bis jemand besser ist.'],
+  ['mehrfach', 'Mehrfach holbar', 'Bringen jedes Mal neue Punkte.'],
+  ['einmal', 'Einmal holbar', 'Einmal geschafft, bleiben sie dir.'],
+]
+export const groupOf = (b: Pick<Badge, 'rule' | 'repeat'>): Group =>
+  b.rule.type === 'record' ? 'pokal' : b.repeat && b.rule.type !== 'manual' ? 'mehrfach' : 'einmal'
+
+/**
+ * Neue Nummern, wenn ein Abschnitt umsortiert wurde: Seine Abzeichen tauschen nur untereinander
+ * die Plätze. Gibt nur die zurück, deren Nummer sich ändert.
+ */
+export function reorder(badges: Badge[], ids: string[]): { id: string; order: number }[] {
+  const queue = ids.map((id) => badges.find((b) => b.id === id)!)
+  return badges.map((b) => (ids.includes(b.id) ? queue.shift()! : b))
+    .flatMap((b, order) => (b.order === order ? [] : [{ id: b.id, order }]))
 }
 
 // ---------- Regel in Worten ----------

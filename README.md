@@ -34,7 +34,8 @@ lassen sich dort pro Person deckeln (`max`), es zählen dann die ersten.
 ### Punkte
 
 - **Laufpunkte:** km × (km/h)² / 100 je Lauf, auf eine Nachkommastelle gerundet.
-- **Abzeichen:** nach Kategorien sortiert; die Kategorie ergibt sich aus der Regel (`categoryOf`).
+- **Abzeichen:** nach Kategorien sortiert; Kategorie und Abschnitt (Wanderpokal, mehrfach,
+  einmal) ergeben sich aus der Regel. Die Reihenfolge lässt sich im Admin-Bereich durch Ziehen ändern.
   Bei den Wochenstufen (2 Läufe +3, 3 Läufe +6, … ab 7 Läufen +18) zählt je Woche nur die höchste.
 - **Duelle:** Alle setzen gleich viel, der Sieger bekommt die Einsätze der anderen, bei Gleichstand
   wird geteilt. Annehmen geht bis zum Ende des ersten Tages, Zusagen sind endgültig. Abgerechnet wird

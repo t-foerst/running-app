@@ -1,4 +1,5 @@
-import { CATEGORIES, categoryOf, describe, pointsUnit, recordTable, recordValue, type Badge, type Category, type Earned, type Hit } from '../badges'
+import type { ReactNode } from 'react'
+import { CATEGORIES, categoryOf, describe, GROUPS, groupOf, pointsUnit, recordTable, recordValue, type Badge, type Earned, type Hit } from '../badges'
 import { dayDate, dayNo, fmtDay, fmtKm, fmtPts, fmtTime, sum, timeOver, weekNo, weekStart, type Person, type Run } from '../model'
 import { Avatar, Page, useData } from '../ui'
 
@@ -11,7 +12,7 @@ export function BadgesPage({ category }: { category?: string }) {
   const { badges, score, me } = useData()
   const active = badges.filter((b) => b.active)
   const hit = CATEGORIES.find(([c]) => c === category)
-  if (hit) return <CategoryPage id={hit[0]} title={hit[2]} list={active.filter((b) => categoryOf(b) === hit[0])} />
+  if (hit) return <CategoryPage title={hit[2]} list={active.filter((b) => categoryOf(b) === hit[0])} />
   const mine = score.earned.get(me)
   const got = active.filter((b) => mine?.get(b.id)?.count).length
   return (
@@ -19,23 +20,41 @@ export function BadgesPage({ category }: { category?: string }) {
       <p className="lead"><strong>{fmtPts(score.points.get(me) ?? 0)}</strong> Punkte, {got} von {active.length} Abzeichen</p>
       <PointParts id={me} />
       {active.length === 0 && <div className="empty"><p>Noch keine Abzeichen angelegt. Das geht im Admin-Bereich.</p><a className="btn" href="#/admin">Zum Admin-Bereich</a></div>}
-      <ul className="tiles">
-        {CATEGORIES.map(([id, emoji, name, text]) => {
-          const list = active.filter((b) => categoryOf(b) === id)
-          if (!list.length) return null
-          const have = list.filter((b) => mine?.get(b.id)?.count)
-          return (
-            <li key={id}><a href={'#/badges/' + id}>
-              <Coin b={{ emoji }} off={!have.length} />
-              <div><h2>{name}</h2><p>{text}</p></div>
-              <span className="pts"><strong>{have.length}/{list.length}</strong>{fmtPts(sum(have, (b) => b.points * mine!.get(b.id)!.count))} Punkte</span>
-            </a></li>
-          )
-        })}
-      </ul>
+      <Tiles list={active} base="#/badges/" side={(list) => {
+        const have = list.filter((b) => mine?.get(b.id)?.count)
+        return <><strong>{have.length}/{list.length}</strong>{fmtPts(sum(have, (b) => b.points * mine!.get(b.id)!.count))} Punkte</>
+      }} />
       <p className="muted">Laufpunkte gibt es für jeden Lauf: Kilometer × (km/h)² ÷ 100. 10 km in einer Stunde bringen also 10 Punkte.</p>
     </Page>
   )
+}
+
+/** Kacheln der Kategorien, auch für den Admin-Bereich */
+export function Tiles({ list, base, side }: { list: Badge[]; base: string; side: (list: Badge[]) => ReactNode }) {
+  return (
+    <ul className="tiles">
+      {CATEGORIES.map(([id, emoji, name, text]) => {
+        const mine = list.filter((b) => categoryOf(b) === id)
+        return mine.length > 0 && (
+          <li key={id}><a href={base + id}><Coin b={{ emoji }} /><div><h2>{name}</h2><p>{text}</p></div><span className="pts">{side(mine)}</span></a></li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Wanderpokale, mehrfach und einmal holbare Abzeichen als getrennte Abschnitte */
+export function Groups({ list, children }: { list: Badge[]; children: (list: Badge[], pokal: boolean) => ReactNode }) {
+  return GROUPS.map(([id, name, text]) => {
+    const mine = list.filter((b) => groupOf(b) === id)
+    return mine.length > 0 && (
+      <section key={id} className={'badge-group ' + id}>
+        <h2>{name}</h2>
+        <p className="muted">{text}</p>
+        {children(mine, id === 'pokal')}
+      </section>
+    )
+  })
 }
 
 export function PointParts({ id }: { id: string }) {
@@ -51,37 +70,50 @@ export function PointParts({ id }: { id: string }) {
   )
 }
 
-function CategoryPage({ id, title, list }: { id: Category; title: string; list: Badge[] }) {
-  const { people, score, me } = useData()
+function CategoryPage({ title, list }: { title: string; list: Badge[] }) {
   return (
     <Page title={title} sub>
       {list.length === 0 && <p className="muted">Hier gibt es gerade keine Abzeichen.</p>}
-      <ul className="badges">
-        {list.map((b) => {
-          const e = score.earned.get(me)?.get(b.id)
-          const holders = people.map((p) => ({ p, e: score.earned.get(p.id)?.get(b.id) }))
-            .filter((x): x is { p: Person; e: Earned } => !!x.e?.count)
-            .sort((x, y) => y.e.count - x.e.count || (x.e.hits[0]?.day ?? 0) - (y.e.hits[0]?.day ?? 0))
-          return (
-            <li key={b.id} className={e?.count ? 'got' : ''}>
-              <div className="badge-head">
-                <Coin b={b} off={!e?.count} />
-                <div>
-                  <h3>{b.name}{b.repeat && e && e.count > 0 && (b.max || e.count > 1) && <em> {b.max ? `${e.count} von ${b.max}` : `×${e.count}`}</em>}</h3>
-                  <p>{describe(b.rule)}</p>
-                  {b.desc && <p className="muted">{b.desc}</p>}
-                  <Progress b={b} e={e} />
-                </div>
-                <span className="pts"><strong>{b.points}</strong>{pointsUnit(b)}</span>
-              </div>
-              {id === 'pokale' ? <Ranking b={b} /> : holders.length > 0
-                ? <div className="holders">{holders.map((x) => <Holder key={x.p.id} b={b} {...x} />)}</div>
-                : <p className="nobody">Hat noch niemand geschafft.</p>}
-            </li>
-          )
-        })}
-      </ul>
+      <Groups list={list}>{(mine, pokal) => <ul className="badges">{mine.map((b) => (pokal ? <Trophy key={b.id} b={b} /> : <BadgeCard key={b.id} b={b} />))}</ul>}</Groups>
     </Page>
+  )
+}
+
+function Trophy({ b }: { b: Badge }) {
+  const { score, me } = useData()
+  return (
+    <li className="trophy">
+      <Coin b={b} off={![...score.earned.values()].some((m) => m.get(b.id)?.count)} />
+      <h3>{b.name}</h3>
+      <p>{describe(b.rule)}</p>
+      <p className="trophy-pts"><strong>{b.points}</strong> Punkte{score.earned.get(me)?.get(b.id)?.count ? ', gerade bei dir' : ''}</p>
+      <Ranking b={b} />
+    </li>
+  )
+}
+
+function BadgeCard({ b }: { b: Badge }) {
+  const { people, score, me } = useData()
+  const e = score.earned.get(me)?.get(b.id)
+  const holders = people.map((p) => ({ p, e: score.earned.get(p.id)?.get(b.id) }))
+    .filter((x): x is { p: Person; e: Earned } => !!x.e?.count)
+    .sort((x, y) => y.e.count - x.e.count || (x.e.hits[0]?.day ?? 0) - (y.e.hits[0]?.day ?? 0))
+  return (
+    <li>
+      <div className="badge-head">
+        <Coin b={b} off={!e?.count} />
+        <div>
+          <h3>{b.name}{b.repeat && e && e.count > 0 && (b.max || e.count > 1) && <em> {b.max ? `${e.count} von ${b.max}` : `×${e.count}`}</em>}</h3>
+          <p>{describe(b.rule)}</p>
+          {b.desc && <p className="muted">{b.desc}</p>}
+          <Progress b={b} e={e} />
+        </div>
+        <span className="pts"><strong>{b.points}</strong>{pointsUnit(b)}</span>
+      </div>
+      {holders.length > 0
+        ? <div className="holders">{holders.map((x) => <Holder key={x.p.id} b={b} {...x} />)}</div>
+        : <p className="nobody">Hat noch niemand geschafft.</p>}
+    </li>
   )
 }
 
@@ -132,7 +164,7 @@ function Ranking({ b }: { b: Badge }) {
         return (
           <li key={x.person} className={'holder' + (i === 0 ? ' first' : '')}>
             <a className="holder-row" href={x.run ? '#/run/' + x.run : '#/p/' + x.person}>
-              <i>{i + 1}</i><Avatar p={p} size={30} /><b>{x.person === me ? 'Du' : p?.name}</b>
+              <i>{i + 1}</i><Avatar p={p} size={i === 0 ? 44 : 30} /><b>{x.person === me ? 'Du' : p?.name}</b>
               <span><strong>{recordValue(rule, x.score)}</strong>{fmtDay(x.day)}</span>
             </a>
           </li>

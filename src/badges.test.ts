@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest'
-import { categoryOf, DEFAULT_BADGES, describe, evaluate, recordHolder, scoreboard, type Rule } from './badges'
+import { categoryOf, DEFAULT_BADGES, describe, evaluate, groupOf, recordHolder, reorder, scoreboard, type Rule } from './badges'
 import { daysLeft, dayStreak, fastest, inChallenge, inPeriod, isOver, parseTime, personStats, runPoints, timeOver, trend, type Run } from './model'
 
 let n = 0
@@ -188,6 +188,14 @@ group('Laufpunkte, Wochenstufen und neue Pokale', () => {
   })
   it('Kategorien', () => {
     const of = (id: string) => categoryOf(DEFAULT_BADGES.find((b) => b.id === id)!)
-    expect(['lauf-10', '5k-25', 'woche-3', 'rekord-wochen', 'berg', 'erster'].map(of)).toEqual(['distanz', 'tempo', 'woche', 'pokale', 'extra', 'extra'])
+    expect(['lauf-10', '5k-25', 'woche-3', 'berg', 'erster'].map(of)).toEqual(['distanz', 'tempo', 'woche', 'extra', 'extra'])
+    expect(['km-100', 'monat-100'].map(of)).toEqual(['distanz', 'woche'])
+    expect(['rekord-5k', 'rekord-lang', 'rekord-km', 'rekord-laeufe', 'rekord-wochen'].map(of)).toEqual(['tempo', 'distanz', 'distanz', 'woche', 'woche'])
+    expect(['rekord-5k', 'lauf-10', '5k-25'].map((id) => groupOf(DEFAULT_BADGES.find((b) => b.id === id)!))).toEqual(['pokal', 'mehrfach', 'einmal'])
+  })
+  it('Umsortieren lässt andere Abzeichen an ihrem Platz, auch bei doppelten Nummern', () => {
+    const list = ['a', 'b', 'c', 'd'].map((id, i) => ({ ...DEFAULT_BADGES[0], id, order: [0, 1, 1, 2][i] }))
+    const after = new Map([...list.map((b) => [b.id, b.order] as const), ...reorder(list, ['d', 'a']).map((x) => [x.id, x.order] as const)])
+    expect([...after].sort((x, y) => x[1] - y[1])).toEqual([['d', 0], ['b', 1], ['c', 2], ['a', 3]])
   })
 })
