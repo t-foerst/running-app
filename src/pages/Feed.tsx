@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { toggleKudos } from '../db'
-import { dayNo, fmtClock, fmtDay, fmtKm, fmtTime, inPeriod, isOver, minuteOfDay, sum, type Run } from '../model'
+import { dayNo, fmtClock, fmtDay, fmtKm, fmtPace, fmtPts, fmtTime, inPeriod, isOver, minuteOfDay, runPoints, sum, type Run } from '../model'
 import { health, isApp } from '../native'
 import { Avatar, Page, useData } from '../ui'
+import { DuelNotice } from './Duels'
 import { ChallengeLink } from './Final'
+import { Photo } from './Photo'
 import { PushCard } from './Push'
 import { RecapLink } from './Recap'
 import { UpdateCard } from './Update'
@@ -25,6 +27,7 @@ export function Feed() {
         <div><strong>{fmtKm(sum(mine, (r) => r.dist))}</strong><span>km davon von dir</span></div>
       </section>
       <UpdateCard compact />
+      <DuelNotice />
       {isOver() && <ChallengeLink />}
       <RecapLink />
       <PushCard compact />
@@ -62,11 +65,15 @@ export function RunCard({ r, hideName }: { r: Run; hideName?: boolean }) {
         <div className="run-who">
           <b>{hideName ? fmtDay(dayNo(r)) : p?.name}</b>
           <span>{fmtClock(minuteOfDay(r))} Uhr{r.elev ? `, ${Math.round(r.elev)} Hm` : ''}</span>
+          <span>{fmtPts(runPoints(r))} Punkte</span>
         </div>
         <div className="run-dist"><strong>{fmtKm(r.dist, 2)}</strong> km
-          <span>{fmtTime(r.dur)}, {fmtTime(r.dur / (r.dist / 1000))} /km</span>
+          <span>{fmtTime(r.dur)}, {fmtPace(r)}</span>
         </div>
       </a>
+      {!!r.photos?.length && (
+        <a className="run-photo" href={'#/run/' + r.id}><Photo id={r.photos[0]} alt={`Bild zum Lauf von ${p?.name}`} />{r.photos.length > 1 && <span>+{r.photos.length - 1}</span>}</a>
+      )}
       {(r.note || !hideName) && (
         <div className="run-foot">
           <p>{r.note}</p>

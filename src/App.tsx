@@ -1,13 +1,15 @@
 import { App as CapApp } from '@capacitor/app'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { scoreboard, type Badge } from './badges'
-import { isDenied, joinAs, joinGroup, normPassword, ready, watchBadges, watchPeople, watchRuns } from './db'
-import { inChallenge, normName, type Person, type Run } from './model'
+import { isDenied, joinAs, joinGroup, normPassword, ready, watchBadges, watchDuels, watchPeople, watchRuns } from './db'
+import { canAnswer, duelPoints, type Duel } from './duels'
+import { inChallenge, normName, today, type Person, type Run } from './model'
 import { health, isApp, push } from './native'
 import { enablePush, pushPrefs } from './push'
 import { Admin } from './pages/Admin'
 import { BadgesPage } from './pages/Badges'
 import { Board } from './pages/Board'
+import { DuelForm, Duels } from './pages/Duels'
 import { Feed } from './pages/Feed'
 import { Final } from './pages/Final'
 import { RecapPage } from './pages/Recap'
@@ -22,6 +24,7 @@ export function App() {
   const [online, setOnline] = useState(false) // Personenliste ist vom Server bestätigt
   const [runs, setRuns] = useState<Run[]>([])
   const [badges, setBadges] = useState<Badge[]>([])
+  const [duels, setDuels] = useState<Duel[]>([])
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
 
@@ -49,6 +52,8 @@ export function App() {
         watchPeople((p, server) => { setPeople(p); if (server) setOnline(true) }, fail),
         watchRuns(setRuns, fail),
         watchBadges(setBadges, fail),
+        // Kein Grund zum Abmelden: Kurz nach einem Update können die Regeln für Duelle noch fehlen
+        watchDuels(setDuels, () => {}),
       )
     }, fail)
     return () => { gone = true; stops.forEach((s) => s()) }
@@ -107,6 +112,7 @@ export function App() {
   const known = people?.some((p) => p.id === me)
   useEffect(() => { if (me && online && people && !known) logout() }, [me, online, people, known])
 
+  const day = today() // um Mitternacht enden Duelle
   const data = useMemo<Data>(() => {
     const list = people ?? []
     const byId = new Map(list.map((p) => [p.id, p]))
@@ -114,14 +120,14 @@ export function App() {
     const runsOf = new Map<string, Run[]>(list.map((p) => [p.id, []]))
     for (const r of visible) runsOf.get(r.person)!.push(r)
     return {
-      me, people: list, person: (id) => byId.get(id), runs: visible, runsOf, badges,
-      changeGroup, score: scoreboard(badges, runsOf), logout, toast: setMsg,
+      me, people: list, person: (id) => byId.get(id), runs: visible, runsOf, badges, duels,
+      changeGroup, score: scoreboard(badges, runsOf, duelPoints(duels, runsOf, day)), logout, toast: setMsg,
       write: (p, done) => {
         if (done) setMsg(navigator.onLine ? done : done + ' Wird übertragen, sobald du online bist.')
         p.catch((e: Error) => setMsg('Nicht gespeichert: ' + e.message))
       },
     }
-  }, [me, people, runs, badges])
+  }, [me, people, runs, badges, duels, day])
 
   if (!group) return <Gate onDone={changeGroup} />
   if (error && !people) return <Splash><p>Keine Verbindung zur Datenbank.</p><p className="muted">{error}</p><button className="btn" onClick={() => location.reload()}>Nochmal versuchen</button></Splash>
@@ -137,10 +143,12 @@ export function App() {
 
 function Routes() {
   const [page, id] = useRoute()
-  const { me } = useData()
+  const { me, duels, person } = useData()
+  const asked = duels.filter((d) => canAnswer(d, me) && person(d.from)).length
   const tabs = [
     ['', 'M4 6h16M4 12h16M4 18h10', 'Läufe'],
     ['board', 'M4 20v-7h5v7M9 20V5h6v15M15 20V10h5v10M2 20h20', 'Rangliste'],
+    ['duels', 'M4 4l11 11M20 4 9 15M13 17l4-4M16 16l4 4M11 17l-4-4M8 16l-4 4', 'Duelle'],
     ['badges', 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12M8.5 14 7 21l5-2.5L17 21l-1.5-7', 'Abzeichen'],
     ['me', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4 3.5-6.5 8-6.5s8 2.5 8 6.5', 'Ich'],
   ]
@@ -149,9 +157,11 @@ function Routes() {
       case 'board': return <Board />
       case 'final': return <Final />
       case 'recap': return <RecapPage month={id} />
-      case 'badges': return <BadgesPage />
+      case 'badges': return <BadgesPage category={id} key={id} />
+      case 'duels': return <Duels />
+      case 'duel-new': return <DuelForm rival={id} />
       case 'me': return <PersonPage id={me} />
-      case 'p': return <PersonPage id={id} sub />
+      case 'p': return <PersonPage id={id} sub key={id} />
       case 'run': return <RunPage id={id} />
       case 'new': return <RunForm />
       case 'edit': return <RunForm id={id} key={id} />
@@ -164,7 +174,7 @@ function Routes() {
       {view()}
       <nav className="tabs" aria-label="Bereiche">
         {tabs.map(([p, icon, label]) => (
-          <a key={p} href={'#/' + p} aria-current={page === p ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} /></svg>{label}</a>
+          <a key={p} href={'#/' + p} aria-current={page === p ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} /></svg>{label}{p === 'duels' && asked > 0 && <em aria-label={`${asked} offen`}>{asked}</em>}</a>
         ))}
       </nav>
     </>

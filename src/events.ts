@@ -1,13 +1,15 @@
 import { recordHolder, scoreboard, type Badge } from './badges'
-import { fmtKm, fmtTime, sum, type Person, type Run } from './model'
+import { DUEL_KINDS, duelState, standings, type Duel, type DuelState } from './duels'
+import { dayDate, fmtKm, fmtPts, fmtTime, sum, type Person, type Run } from './model'
 import { names } from './recap'
 
 /** Was man einzeln an- und abschalten kann */
-export type Kind = 'runs' | 'badges' | 'kudos' | 'recap'
+export type Kind = 'runs' | 'badges' | 'kudos' | 'duels' | 'recap'
 export const KINDS: [Kind, string][] = [
   ['runs', 'Jemand ist gelaufen'],
   ['badges', 'Abzeichen, Rekorde und Führungswechsel'],
   ['kudos', 'Applaus für deine Läufe'],
+  ['duels', 'Duelle: Herausforderungen, Antworten, Ergebnisse'],
   ['recap', 'Monatsrückblick und Auswertung'],
 ]
 
@@ -37,13 +39,14 @@ const quote = (b: Badge[]) => b.map((x) => `„${x.name}“`).join(', ')
  * Neuigkeiten zwischen zwei Ständen. Beide werden mit denselben heutigen Regeln bewertet,
  * damit ein im Admin-Bereich geändertes Abzeichen keine Nachrichtenflut auslöst.
  */
-export function news(people: Person[], badges: Badge[], badgesBefore: Badge[], before: Run[], after: Run[], now: number): Note[] {
+export function news(people: Person[], badges: Badge[], badgesBefore: Badge[], before: Run[], after: Run[], now: number,
+  duelsBefore?: Map<string, number>, duelsAfter?: Map<string, number>): Note[] {
   const out: Note[] = []
   const old = new Map(before.map((r) => [r.id, r]))
   const allBefore = group(people, before)
   const allAfter = group(people, after)
-  const a = scoreboard(badgesBefore, allBefore)
-  const b = scoreboard(badges, allAfter)
+  const a = scoreboard(badgesBefore, allBefore, duelsBefore)
+  const b = scoreboard(badges, allAfter, duelsAfter)
   const active = badges.filter((x) => x.active)
 
   for (const p of people) {
@@ -64,8 +67,10 @@ export function news(people: Person[], badges: Badge[], badgesBefore: Badge[], b
       out.push({ kind: 'runs', not: p.id, title: `${p.name} war ${recent.length}-mal laufen`, body: [`Zusammen ${fmtKm(sum(recent, (r) => r.dist))} km`, badgeText].filter(Boolean).join('. '), path })
     }
     if (won.length) {
-      const points = sum(won, (x) => x.points * (b.earned.get(p.id)!.get(x.id)!.count - (a.earned.get(p.id)?.get(x.id)?.count ?? 0)))
-      out.push({ kind: 'badges', to: p.id, title: won.length === 1 ? `Abzeichen geschafft: ${won[0].name}` : `${won.length} Abzeichen geschafft`, body: `${won.length > 1 ? quote(won) + '. ' : ''}+${points.toLocaleString('de-DE')} Punkte`, path: '#/badges' })
+      // Beim Aufstieg in die nächste Wochenstufe fällt die vorige weg
+      const moved = active.filter((x) => won.includes(x) || x.rule.type === 'weekly')
+      const points = sum(moved, (x) => x.points * ((b.earned.get(p.id)?.get(x.id)?.count ?? 0) - (a.earned.get(p.id)?.get(x.id)?.count ?? 0)))
+      out.push({ kind: 'badges', to: p.id, title: won.length === 1 ? `Abzeichen geschafft: ${won[0].name}` : `${won.length} Abzeichen geschafft`, body: `${won.length > 1 ? quote(won) + '. ' : ''}+${fmtPts(points)} Punkte`, path: '#/badges' })
       if (recent.length || manual) {
         out.push({ kind: 'badges', not: p.id, ...(recent.length ? { unless: 'runs' as const } : {}), title: `${p.name} hat ${won.length === 1 ? `${quote(won)} geschafft` : `${won.length} Abzeichen geschafft`}`, body: won.length > 1 ? quote(won) : won[0].desc || `${won[0].points} Punkte`, path })
       }
@@ -96,9 +101,46 @@ export function news(people: Person[], badges: Badge[], badgesBefore: Badge[], b
   const is = leader(b.points)
   const first = people.find((p) => p.id === is)
   if (was && first && was !== is) {
-    const body = `Mit ${b.points.get(first.id)!.toLocaleString('de-DE')} Punkten`
+    const body = `Mit ${fmtPts(b.points.get(first.id)!)} Punkten`
     out.push({ kind: 'badges', not: first.id, title: `${first.name} führt jetzt die Challenge an`, body, path: '#/board' })
     out.push({ kind: 'badges', to: first.id, title: 'Du führst jetzt die Challenge an', body, path: '#/board' })
+  }
+  return out
+}
+
+/** Zuletzt gemeldeter Stand eines Duells */
+export interface DuelMark { answers: Duel['answers']; state: DuelState }
+export const duelMarks = (duels: Duel[], day: number): Record<string, DuelMark> =>
+  Object.fromEntries(duels.map((d) => [d.id, { answers: d.answers, state: duelState(d, day) }]))
+
+const date = (day: number) => dayDate(day).toLocaleDateString('de-DE', { timeZone: 'UTC', day: 'numeric', month: 'numeric' })
+
+export function duelNews(people: Person[], duels: Duel[], before: Record<string, DuelMark>, runs: Run[], day: number): Note[] {
+  const out: Note[] = []
+  const name = (id: string) => people.find((p) => p.id === id)?.name
+  const runsOf = group(people, runs)
+  for (const d of duels) {
+    const old = before[d.id]
+    const state = duelState(d, day)
+    const from = name(d.from)
+    if (!from) continue
+    const what = `${DUEL_KINDS[d.kind]}, ${d.start === d.end ? date(d.start) : `${date(d.start)} bis ${date(d.end)}`}`
+    const note = (to: string, title: string, body: string) => out.push({ kind: 'duels', to, title, body, path: '#/duels' })
+    if (!old && !d.cancelled && day <= d.start) {
+      for (const p of d.invited) if (!d.answers[p]) note(p, `${from} fordert dich heraus`, `${what}, ${d.stake ? `Einsatz: ${d.stake} Punkte` : 'ohne Einsatz'}`)
+    }
+    for (const p of d.invited) {
+      if (d.answers[p] && !old?.answers[p] && name(p)) note(d.from, `${name(p)} ${d.answers[p] === 'yes' ? 'nimmt deine Herausforderung an' : 'lehnt dein Duell ab'}`, what)
+    }
+    if (state === 'done' && old?.state !== 'done') {
+      const table = standings(d, runsOf)
+      const best = table.filter((s) => s.place === 1)
+      const first = names(best.map((s) => people.find((p) => p.id === s.person)!))
+      for (const s of table) {
+        const title = !best.length ? 'Duell ohne Sieger' : s.place !== 1 ? `Duell verloren gegen ${first}` : best.length > 1 ? 'Duell unentschieden' : 'Duell gewonnen!'
+        note(s.person, title, s.delta ? `${what}, ${s.delta > 0 ? '+' : '−'}${fmtPts(Math.abs(s.delta))} Punkte` : what)
+      }
+    }
   }
   return out
 }
@@ -109,7 +151,7 @@ export const wants = (d: Device, n: Note) =>
 
 /** Alles für ein Gerät zu einer Nachricht zusammenfassen; nur der Rückblick bleibt für sich */
 export function bundle(d: Device, notes: Note[]): Pick<Note, 'title' | 'body' | 'path'>[] {
-  const order: Kind[] = ['runs', 'badges', 'kudos']
+  const order: Kind[] = ['duels', 'runs', 'badges', 'kudos']
   const mine = notes.filter((n) => wants(d, n))
   const [first, ...rest] = mine.filter((n) => n.kind !== 'recap').sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
   const lines = rest.slice(0, 4).map((n) => n.title)

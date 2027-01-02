@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { addRun, editRun, removeRun } from '../db'
-import { DISTANCES, dayNo, fmtClock, fmtDay, fmtKm, fmtTime, minuteOfDay, timeOver, YEAR } from '../model'
+import { addPhotos, addRun, editRun, removePhoto, removeRun } from '../db'
+import { DISTANCES, dayNo, fmtClock, fmtDay, fmtKm, fmtPace, fmtPts, fmtTime, minuteOfDay, runPoints, timeOver, YEAR } from '../model'
 import { Avatar, back, ConfirmButton, Field, go, Page, parseNum, useData } from '../ui'
+import { MAX_PHOTOS, Photo, PhotoButton } from './Photo'
 
 export function RunPage({ id }: { id: string }) {
   const { runs, person, me, write } = useData()
@@ -11,11 +12,13 @@ export function RunPage({ id }: { id: string }) {
   const own = r.person === me
   const splits = DISTANCES.flatMap(({ m, label }) => { const t = timeOver(r, m); return t === null ? [] : [{ label, t }] })
   const facts: [string, string][] = [
+    ['Laufpunkte', fmtPts(runPoints(r))],
     ['Zeit', fmtTime(r.dur)],
-    ['Tempo', fmtTime(r.dur / (r.dist / 1000)) + ' /km'],
+    ['Tempo', fmtPace(r)],
     ['Geschwindigkeit', ((r.dist / r.dur) * 3.6).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' km/h'],
     ...(r.elev ? [['Höhenmeter', String(Math.round(r.elev))] as [string, string]] : []),
     ...(r.hr ? [['Ø Puls', String(Math.round(r.hr))] as [string, string]] : []),
+    ...(r.hrMax ? [['Höchster Puls', String(Math.round(r.hrMax))] as [string, string]] : []),
   ]
   return (
     <Page title="Lauf" sub>
@@ -26,6 +29,11 @@ export function RunPage({ id }: { id: string }) {
       </section>
       <a className="who" href={own ? '#/me' : '#/p/' + r.person}><Avatar p={p} /><b>{p?.name}</b></a>
       {r.note && <p className="note">{r.note}</p>}
+      {!!r.photos?.length && <ul className="photos">{r.photos.map((x) => (
+        <li key={x}><Photo id={x} alt={`Bild zum Lauf von ${p?.name}`} />
+          {own && <ConfirmButton ask="Wirklich entfernen?" onConfirm={() => write(removePhoto(r.id, x), 'Bild entfernt.')}>Bild entfernen</ConfirmButton>}</li>
+      ))}</ul>}
+      {own && <PhotoButton room={MAX_PHOTOS - (r.photos?.length ?? 0)} onPick={(x) => write(addPhotos(r.id, x), x.length > 1 ? 'Bilder hinzugefügt.' : 'Bild hinzugefügt.')}>Bild hinzufügen</PhotoButton>}
       <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {splits.length > 0 && <>
         <h2>{r.best ? 'Schnellste Abschnitte' : 'Im Durchschnittstempo'}</h2>
@@ -36,7 +44,7 @@ export function RunPage({ id }: { id: string }) {
       {own && (
         <div className="row">
           <button className="btn" onClick={() => go('edit/' + r.id)}>{r.source === 'hc' ? 'Notiz bearbeiten' : 'Bearbeiten'}</button>
-          <ConfirmButton ask="Wirklich löschen?" onConfirm={() => { write(removeRun(r.id), 'Lauf gelöscht.'); back() }}>Löschen</ConfirmButton>
+          <ConfirmButton ask="Wirklich löschen?" onConfirm={() => { write(removeRun(r), 'Lauf gelöscht.'); back() }}>Löschen</ConfirmButton>
         </div>
       )}
     </Page>
@@ -55,9 +63,10 @@ export function RunForm({ id }: { id?: string }) {
       date: d.toISOString().slice(0, 10), time: d.toISOString().slice(11, 16),
       km: old ? String(Math.round(old.dist) / 1000).replace('.', ',') : '',
       h: s >= 3600 ? String(Math.floor(s / 3600)) : '', m: old ? String(Math.floor((s % 3600) / 60)) : '', s: old ? pad(s % 60) : '',
-      elev: old?.elev ? String(Math.round(old.elev)) : '', note: old?.note ?? '',
+      elev: old?.elev ? String(Math.round(old.elev)) : '', hr: old?.hr ? String(Math.round(old.hr)) : '', hrMax: old?.hrMax ? String(Math.round(old.hrMax)) : '', note: old?.note ?? '',
     }
   })
+  const [pictures, setPictures] = useState<string[]>([])
   const [err, setErr] = useState('')
   const on = (k: keyof typeof f) => (e: { target: { value: string } }) => { setErr(''); set({ ...f, [k]: e.target.value }) }
   if (id && (!old || old.person !== me)) return <Page title="Lauf" sub><p>Diesen Lauf kannst du nicht bearbeiten.</p></Page>
@@ -80,8 +89,12 @@ export function RunForm({ id }: { id?: string }) {
     if (!(dur > 0)) return setErr('Bitte die Dauer angeben.')
     if (pace < 120) return setErr('Schneller als 2:00 pro Kilometer? Bitte Distanz und Dauer prüfen.')
     if (elev !== undefined && !(elev >= 0 && elev < 20000)) return setErr('Die Höhenmeter stimmen nicht.')
-    const run = { start: +at, tz: -at.getTimezoneOffset(), dist: Math.round(km * 1000), dur, elev, note }
-    write(old ? editRun(old.id, run) : addRun(me, run), old ? 'Änderung gespeichert.' : 'Lauf gespeichert.')
+    const hr = f.hr.trim() ? parseNum(f.hr) : undefined
+    const hrMax = f.hrMax.trim() ? parseNum(f.hrMax) : undefined
+    if ([hr, hrMax].some((v) => v !== undefined && !(v >= 30 && v <= 250))) return setErr('Der Puls muss zwischen 30 und 250 liegen.')
+    if (hr && hrMax && hr > hrMax) return setErr('Der durchschnittliche Puls kann nicht über dem höchsten liegen.')
+    const run = { start: +at, tz: -at.getTimezoneOffset(), dist: Math.round(km * 1000), dur, elev, hr, hrMax, note }
+    write(old ? editRun(old.id, run) : addRun(me, run, pictures), old ? 'Änderung gespeichert.' : 'Lauf gespeichert.')
     if (old) back(); else go('')
   }
   return (
@@ -102,9 +115,20 @@ export function RunForm({ id }: { id?: string }) {
             </div>
             <small>{pace ? `Tempo: ${fmtTime(pace)} pro Kilometer` : 'Das Tempo wird berechnet.'}</small>
           </fieldset>
-          <Field label="Höhenmeter (freiwillig)"><input inputMode="numeric" value={f.elev} onChange={on('elev')} /></Field>
+          <fieldset className="field">
+            <legend>Freiwillige Angaben</legend>
+            <div className="three">
+              <Field label="Ø Puls"><input inputMode="numeric" value={f.hr} onChange={on('hr')} maxLength={3} /></Field>
+              <Field label="Max. Puls"><input inputMode="numeric" value={f.hrMax} onChange={on('hrMax')} maxLength={3} /></Field>
+              <Field label="Höhenmeter"><input inputMode="numeric" value={f.elev} onChange={on('elev')} /></Field>
+            </div>
+          </fieldset>
         </>}
         <Field label="Notiz (freiwillig)"><textarea rows={3} maxLength={300} value={f.note} onChange={on('note')} /></Field>
+        {!old && <div className="field"><span>Bilder (freiwillig)</span>
+          {pictures.length > 0 && <div className="thumbs">{pictures.map((x, i) => <button key={i} type="button" aria-label={`Bild ${i + 1} entfernen`} onClick={() => setPictures(pictures.filter((_, k) => k !== i))}><img src={x} alt="" /><i aria-hidden>×</i></button>)}</div>}
+          <PhotoButton room={MAX_PHOTOS - pictures.length} onPick={(x) => setPictures([...pictures, ...x])}>Bild hinzufügen</PhotoButton>
+        </div>}
         {err && <p className="error" role="alert">{err}</p>}
         <button className="btn primary wide">Speichern</button>
       </form>

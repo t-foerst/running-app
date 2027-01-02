@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest'
-import { DEFAULT_BADGES, describe, evaluate, recordHolder, scoreboard, type Rule } from './badges'
-import { daysLeft, dayStreak, fastest, inChallenge, inPeriod, isOver, parseTime, personStats, timeOver, type Run } from './model'
+import { categoryOf, DEFAULT_BADGES, describe, evaluate, recordHolder, scoreboard, type Rule } from './badges'
+import { daysLeft, dayStreak, fastest, inChallenge, inPeriod, isOver, parseTime, personStats, runPoints, timeOver, trend, type Run } from './model'
 
 let n = 0
 /** Lauf am Tag d (0 = Montag, 4.1.2027), Ortszeit */
@@ -15,7 +15,7 @@ group('Serien', () => {
   const streak: Rule = { type: 'streak', unit: 'day', min: 7, perWeek: 1 }
   it('7 Tage in Folge, auch über den Wochenwechsel', () => {
     const e = ev(streak, [3, 4, 5, 6, 7, 8, 9].map((d) => run(d, 3)))
-    expect(e).toEqual({ count: 1, last: MON + 9, progress: 1 })
+    expect(e).toMatchObject({ count: 1, last: MON + 9, progress: 1 })
   })
   it('eine Lücke unterbricht, zwei Läufe am Tag zählen einmal', () => {
     const e = ev(streak, [0, 1, 1, 2, 4, 5, 6].map((d) => run(d, 3)))
@@ -112,11 +112,15 @@ group('Sonstiges', () => {
     expect([daysLeft(d('2027-01-01')), daysLeft(d('2027-12-31')), daysLeft(d('2028-01-01'))]).toEqual([365, 1, 0])
     expect([isOver(d('2027-12-31')), isOver(d('2028-01-01'))]).toEqual([false, true])
   })
-  it('Wochendiagramm beginnt frühestens mit der ersten Woche', () => {
-    const w = personStats([run(0, 5)], MON).weeks
-    expect(w.length).toBe(12)
-    expect(w.findIndex((x) => x.now)).toBe(1)
-    expect(w[1].dist).toBe(5000)
+  it('Verlauf: Wochen ab der ersten der Challenge, Tage, Monate', () => {
+    const runs = [run(0, 5, 30, { hr: 150 }), run(1, 10, 50), run(30, 4, 20, { hr: 170 })]
+    const w = trend(runs, 'dist', 'months', MON)
+    expect([w.length, w[0].value, w[1].value, w[1].runs]).toEqual([13, null, 15, 2])
+    expect(trend(runs, 'pace', 'months', MON)[1].value).toBeCloseTo(4800 / 15)
+    const y = trend(runs, 'hr', 'year', MON + 30)
+    expect([y.length, y[0].value, y[1].value, y[2].value]).toEqual([12, 150, 170, null])
+    const d = trend(runs, 'points', 'weeks', MON + 30)
+    expect([d.length, d.at(-1)!.value, d.at(-1)!.from]).toEqual([28, runPoints(runs[2]), MON + 30])
   })
   it('Zeiten lesen', () => {
     expect([parseTime('52:30'), parseTime('1:02:03'), parseTime('abc'), parseTime('45'), parseTime('5:75')]).toEqual([3150, 3723, null, null, null])
@@ -128,17 +132,17 @@ group('Sonstiges', () => {
   it('Punkte: Anzahl mal Wert, inaktive zählen nicht', () => {
     const b = DEFAULT_BADGES.filter((x) => ['lauf-5', 'erster'].includes(x.id))
     const all = new Map([['a', [run(0, 5), run(1, 6)]]])
-    expect(scoreboard(b, all).points.get('a')).toBe(20)
-    expect(scoreboard(b.map((x) => ({ ...x, active: false })), all).points.get('a')).toBe(0)
+    expect(scoreboard(b, all).points.get('a')).toBe(31)
+    expect(scoreboard(b.map((x) => ({ ...x, active: false })), all).points.get('a')).toBe(11)
   })
   it('Deckel: nur die ersten zählen, Punkte und Datum bleiben dann stehen', () => {
     const rule: Rule = { type: 'clock', from: 240, to: 420, min: 1 }
     const runs = [0, 1, 2, 3].map((d) => run(d, 5, 30, { at: 360 }))
     const e = (repeat: boolean, max?: number) => evaluate({ rule, repeat, max }, 'a', runs, new Map())
-    expect(e(true, 2)).toEqual({ count: 2, last: MON + 1, progress: 1 })
+    expect(e(true, 2)).toMatchObject({ count: 2, last: MON + 1, progress: 1 })
     expect([e(true, 9).count, e(true).count, e(false, 3).count]).toEqual([4, 4, 1])
     const b = { ...DEFAULT_BADGES[0], rule, repeat: true, max: 2, points: 20 }
-    expect(scoreboard([b], new Map([['a', runs]])).points.get('a')).toBe(40)
+    expect(scoreboard([b], new Map([['a', runs]])).parts.get('a')!.badges).toBe(40)
   })
   it('Deckel gilt für jede wiederholbare Regelart', () => {
     const runs = Array.from({ length: 28 }, (_, d) => run(d, 10))
@@ -151,5 +155,39 @@ group('Sonstiges', () => {
   it('Regeltexte', () => {
     expect(describe({ type: 'time', km: 10, maxSec: 3599 })).toBe('10 km in höchstens 59:59')
     expect(describe({ type: 'time', km: 21, maxSec: 7205 })).toBe('21 km in höchstens 2:00:05')
+  })
+})
+
+group('Laufpunkte, Wochenstufen und neue Pokale', () => {
+  it('Punkte = km × (km/h)² / 100', () => {
+    expect(runPoints({ dist: 10000, dur: 3600 })).toBe(10)
+    expect(runPoints({ dist: 5000, dur: 1500 })).toBe(7.2)
+  })
+  const tiers = DEFAULT_BADGES.filter((b) => b.rule.type === 'weekly')
+  const points = (n: number) => scoreboard(tiers, new Map([['a', Array.from({ length: n }, (_, i) => run(i % 7, 3))]])).parts.get('a')!.badges
+  it('je Woche zählt nur die höchste Stufe: 2 → 3, 3 → 6, 4 → 9', () => {
+    expect([1, 2, 3, 4, 7, 9].map(points)).toEqual([0, 3, 6, 9, 18, 18])
+  })
+  it('jede Woche zählt neu, Datum ist der Lauf, der die Stufe geschafft hat', () => {
+    const e = ev({ type: 'weekly', min: 2, max: 2 }, [0, 3, 7, 8, 9, 15, 20].map((d) => run(d, 3)), true)
+    expect(e.hits.map((h) => h.day - MON)).toEqual([3, 20])
+  })
+  it('Erfolge nennen den Lauf', () => {
+    const r = run(2, 10)
+    expect(ev({ type: 'sum', metric: 'km', window: 'run', min: 10 }, [run(0, 5), r]).hits).toEqual([{ day: MON + 2, run: r.id }])
+  })
+  it('Wanderpokal für die meisten Läufe ab 3 km', () => {
+    const all = new Map([['a', [run(0, 3), run(1, 3)]], ['b', [run(0, 2.9), run(1, 2), run(2, 8)]]])
+    expect(recordHolder({ type: 'record', what: 'count', km: 3 }, all)).toMatchObject({ person: 'a', score: 2, day: MON + 1 })
+  })
+  it('Wanderpokal für Wochen in Folge mit mindestens 4 Läufen', () => {
+    const week = (w: number, n: number) => Array.from({ length: n }, (_, i) => run(w * 7 + i, 3))
+    const all = new Map([['a', [...week(0, 4), ...week(1, 3), ...week(2, 5)]], ['b', [...week(1, 4), ...week(2, 6)]], ['c', week(0, 3)]])
+    expect(recordHolder({ type: 'record', what: 'weeks', km: 0, perWeek: 4 }, all)).toMatchObject({ person: 'b', score: 2, day: MON + 17 })
+    expect(recordHolder({ type: 'record', what: 'weeks', km: 0, perWeek: 4 }, new Map([['c', week(0, 3)]]))).toBeNull()
+  })
+  it('Kategorien', () => {
+    const of = (id: string) => categoryOf(DEFAULT_BADGES.find((b) => b.id === id)!)
+    expect(['lauf-10', '5k-25', 'woche-3', 'rekord-wochen', 'berg', 'erster'].map(of)).toEqual(['distanz', 'tempo', 'woche', 'pokale', 'extra', 'extra'])
   })
 })

@@ -230,9 +230,10 @@ object Syncer {
             Efforts.clean(readAll(client, ElevationGainedRecord::class, range, origin).map {
                 Piece(seconds(s.startTime, it.startTime), seconds(s.startTime, it.endTime), it.elevation.inMeters)
             }).sumOf { it.meters }.takeIf { it > 0 }
-        val bpm = if (heart !in granted) null else
-            client.aggregate(AggregateRequest(setOf(HeartRateRecord.BPM_AVG), range, origin))[HeartRateRecord.BPM_AVG]
-                ?: client.aggregate(AggregateRequest(setOf(HeartRateRecord.BPM_AVG), range))[HeartRateRecord.BPM_AVG]
+        val beats = setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MAX)
+        val pulse = if (heart !in granted) null else
+            client.aggregate(AggregateRequest(beats, range, origin)).takeIf { it[HeartRateRecord.BPM_AVG] != null }
+                ?: client.aggregate(AggregateRequest(beats, range))
         val paused = s.segments.filter {
             it.segmentType == ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE || it.segmentType == ExerciseSegment.EXERCISE_SEGMENT_TYPE_REST
         }.sumOf { Duration.between(it.startTime, it.endTime).seconds }
@@ -248,7 +249,8 @@ object Syncer {
             put("dur", dur)
             put("app", s.metadata.dataOrigin.packageName)
             elev?.let { put("elev", Math.round(it)) }
-            bpm?.let { put("hr", it) }
+            pulse?.get(HeartRateRecord.BPM_AVG)?.let { put("hr", it) }
+            pulse?.get(HeartRateRecord.BPM_MAX)?.let { put("hrMax", it) }
             if (best.isNotEmpty()) put("best", best)
         }
     }

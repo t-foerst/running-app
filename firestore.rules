@@ -38,12 +38,18 @@ service cloud.firestore {
       allow read: if isMember();
       allow create: if isMember() && validPerson();
       allow update: if isMember() && validPerson() && (isAdmin()
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emoji']));
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emoji', 'photo']));
     }
     function validPerson() {
       let d = request.resource.data;
       return d.name is string && d.name.size() > 0 && d.name.size() <= 40
-        && d.emoji is string && d.emoji.size() <= 16;
+        && d.emoji is string && d.emoji.size() <= 16
+        && (!('photo' in d) || isJpeg(d.photo, 60000));
+    }
+
+    // Nur eingebettete Bilder, keine Adressen: Sonst könnte ein Bild die Betrachter ausspähen
+    function isJpeg(s, max) {
+      return s is string && s.size() > 23 && s.size() <= max && s[0:23] == 'data:image/jpeg;base64,';
     }
 
     // Läufe werden nie wirklich gelöscht, sondern nur markiert (deleted/gone).
@@ -64,8 +70,60 @@ service cloud.firestore {
         && d.tz is number
         && d.dist is number && d.dist > 0 && d.dist <= 500000
         && d.dur is number && d.dur > 0 && d.dur <= 604800
+        && optional(d, 'hr', 300) && optional(d, 'hrMax', 300)
+        && (!('photos' in d) || (d.photos is list && d.photos.size() <= 6))
         && (!('note' in d) || (d.note is string && d.note.size() <= 300))
         && d.updatedAt == request.time;
+    }
+
+    function optional(d, key, max) {
+      return !(key in d) || (d[key] is number && d[key] > 0 && d[key] <= max);
+    }
+
+    // Bilder zu Läufen; die Kennungen stehen im Lauf
+    match /photos/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['run', 'data', 'createdAt'])
+        && request.resource.data.run is string
+        && isJpeg(request.resource.data.data, 220000)
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isMember();
+    }
+
+    // Duelle: Nach dem Anlegen ändern sich nur Antworten (jede ist endgültig) und, solange
+    // niemand zugesagt hat, das Zurückziehen. Beides geht bis zum Ende des ersten Tages.
+    match /duels/{id} {
+      allow read: if isMember();
+      allow create: if isMember() && validDuel();
+      allow update: if isMember() && request.time.toMillis() < (resource.data.start + 1) * 86400000
+        && !('cancelled' in resource.data) && (validAnswer() || validCancel());
+    }
+    function validDuel() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['from', 'invited', 'kind', 'stake', 'start', 'end', 'note', 'answers', 'createdAt'])
+        && d.from is string && exists(/databases/$(db)/documents/people/$(d.from))
+        && d.invited is list && d.invited.size() >= 1 && d.invited.size() <= 30 && !(d.from in d.invited)
+        && d.invited.toSet().size() == d.invited.size()
+        && d.kind in ['dist', 'runs', 'points', 'time', 'elev', 'longest', 'fast5', 'fast10']
+        && d.stake is int && d.stake >= 0 && d.stake <= 500
+        && d.start is int && d.end is int && d.end >= d.start && d.end < d.start + 100
+        && (d.start + 1) * 86400000 > request.time.toMillis()
+        && (!('note' in d) || (d.note is string && d.note.size() <= 200))
+        && d.answers is map && d.answers.size() == 0
+        && d.createdAt == request.time;
+    }
+    function validAnswer() {
+      let change = request.resource.data.answers.diff(resource.data.answers);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers'])
+        && change.affectedKeys() == change.addedKeys() && change.addedKeys().size() == 1
+        && change.addedKeys().hasOnly(resource.data.invited)
+        && request.resource.data.answers.values().hasOnly(['yes', 'no']);
+    }
+    function validCancel() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cancelled'])
+        && request.resource.data.cancelled == true
+        && !('yes' in resource.data.answers.values());
     }
 
     // Push-Anmeldung je Gerät. Versendet wird mit einem Dienstkonto, an diesen Regeln vorbei.

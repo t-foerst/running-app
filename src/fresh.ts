@@ -10,7 +10,7 @@ export async function keepFresh() {
   let controlled = !!sw.controller
   const apply = () => {
     const field = document.activeElement as HTMLInputElement | null
-    const typing = /^#\/(new|edit|admin)/.test(location.hash) || (!!field?.matches('input, textarea') && field.value !== '')
+    const typing = /^#\/(new|edit|admin|duel-new)/.test(location.hash) || (!!field?.matches('input, textarea') && field.value !== '')
     if (stale && !typing) location.reload()
   }
   sw.addEventListener('controllerchange', () => {

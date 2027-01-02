@@ -6,7 +6,7 @@ const user=async()=>{const j=await(await fetch(A,{method:'POST',headers:{'conten
 const val=v=>typeof v==='string'?{stringValue:v}:typeof v==='boolean'?{booleanValue:v}:Array.isArray(v)?{arrayValue:{values:v.map(val)}}:typeof v==='object'?{mapValue:{fields:f(v)}}:Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v}
 const f=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,val(v)]))
 const H=u=>({'content-type':'application/json',...(u&&{authorization:'Bearer '+(u.t??u)})})
-const write=async(u,path,o,{stamp=true,mask}={})=>(await fetch(B+':commit',{method:'POST',headers:H(u),body:JSON.stringify({writes:[{update:{name:`projects/${P}/databases/(default)/documents/${path}`,fields:f(o)},...(mask&&{updateMask:{fieldPaths:mask}}),...(stamp&&{updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]})}]})})).status
+const write=async(u,path,o,{stamp=true,mask}={})=>(await fetch(B+':commit',{method:'POST',headers:H(u),body:JSON.stringify({writes:[{update:{name:`projects/${P}/databases/(default)/documents/${path}`,fields:f(o)},...(mask&&{updateMask:{fieldPaths:mask}}),...(stamp&&{updateTransforms:[{fieldPath:stamp===true?'updatedAt':stamp,setToServerValue:'REQUEST_TIME'}]})}]})})).status
 const get=async(u,p)=>(await fetch(B+'/'+p,{headers:H(u)})).status
 let bad=0;const ok=(n,a,e)=>{if(a!==e)bad++;console.log(a===e?'ok  ':'FAIL',n,a)}
 await fetch(`http://localhost:8080/emulator/v1/projects/${P}/databases/(default)/documents`,{method:'DELETE'})
@@ -39,6 +39,38 @@ ok('unbekannte Person',await write(a,'runs/r2',{...r,person:'nobody'}),403)
 ok('Lauf umhängen',await write(a,'runs/r1',{...r,person:'x'}),403)
 ok('Applaus',await write(a,'runs/r1',{kudos:['x']},{mask:['kudos']}),200)
 ok('hart löschen',(await fetch(B+'/runs/r1',{method:'DELETE',headers:H(a)})).status,403)
+const jpg='data:image/jpeg;base64,/9j/4AAQ', today=Math.floor(Date.now()/864e5), at=(u,p,o,field)=>write(u,p,o,{mask:Object.keys(o),stamp:false,...field})
+ok('Profilfoto',await write(a,'people/anna',{photo:jpg},{...n,mask:['photo']}),200)
+ok('Profilfoto als fremde Adresse',await write(a,'people/anna',{photo:'https://example.com/spion.jpg?xxxxxxxx'},{...n,mask:['photo']}),403)
+ok('Profilfoto zu groß',await write(a,'people/anna',{photo:jpg+'A'.repeat(60000)},{...n,mask:['photo']}),403)
+ok('Lauf mit Puls',await write(a,'runs/r3',{...r,hr:150,hrMax:180}),200)
+ok('unsinniger Puls',await write(a,'runs/r4',{...r,hrMax:900}),403)
+const pic={run:'r1',data:jpg}, made={stamp:'createdAt'}
+ok('Bild anlegen',await write(a,'photos/p1',pic,made),200)
+ok('Bild ändern',await write(a,'photos/p1',pic,made),403)
+ok('Bild ohne JPEG',await write(a,'photos/p2',{...pic,data:'https://example.com/spion.jpg?xxxxxxxx'},made),403)
+ok('Bild ohne Gruppe lesen',await get(x,'photos/p1'),403)
+ok('Bild löschen',(await fetch(B+'/photos/p1',{method:'DELETE',headers:H(a)})).status,200)
+const duel={from:'anna',invited:['ben','cem'],kind:'dist',stake:10,start:today+1,end:today+7,answers:{}}
+ok('Duell anlegen',await write(a,'duels/d1',duel,made),200)
+ok('Duell ohne Gruppe',await write(x,'duels/d2',duel,made),403)
+ok('Duell gegen sich selbst',await write(a,'duels/d2',{...duel,invited:['anna']},made),403)
+ok('Duell in der Vergangenheit',await write(a,'duels/d2',{...duel,start:today-3},made),403)
+ok('Einsatz negativ',await write(a,'duels/d2',{...duel,stake:-5},made),403)
+ok('Einsatz zu hoch',await write(a,'duels/d2',{...duel,stake:5000},made),403)
+ok('Duell schon beantwortet anlegen',await write(a,'duels/d2',{...duel,answers:{ben:'yes'}},made),403)
+ok('Einsatz nachträglich ändern',await at(a,'duels/d1',{stake:50}),403)
+ok('Antwort von Nichteingeladenen',await at(a,'duels/d1',{answers:{dora:'yes'}}),403)
+ok('ungültige Antwort',await at(a,'duels/d1',{answers:{ben:'vielleicht'}}),403)
+ok('annehmen',await at(a,'duels/d1',{answers:{ben:'yes'}}),200)
+ok('Zusage zurücknehmen',await at(a,'duels/d1',{answers:{ben:'no'}}),403)
+ok('zweite Antwort',await at(a,'duels/d1',{answers:{ben:'yes',cem:'no'}}),200)
+ok('nach Zusage zurückziehen',await at(a,'duels/d1',{cancelled:true}),403)
+await write(a,'duels/d3',duel,made)
+ok('zurückziehen',await at(a,'duels/d3',{cancelled:true}),200)
+ok('danach annehmen',await at(a,'duels/d3',{answers:{ben:'yes'}}),403)
+await write('owner','duels/d4',{...duel,start:today-2},n)
+ok('zu spät annehmen',await at(a,'duels/d4',{answers:{ben:'yes'}}),403)
 const dev={person:'anna',token:'t',prefs:{runs:true}}
 ok('Push anmelden',await write(a,'devices/'+a.uid,dev,n),200)
 ok('fremdes Push-Gerät',await write(a,'devices/other',dev,n),403)

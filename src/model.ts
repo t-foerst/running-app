@@ -1,4 +1,4 @@
-export interface Person { id: string; name: string; emoji: string; deleted?: boolean }
+export interface Person { id: string; name: string; emoji: string; photo?: string /* kleines JPEG als data:-URL */; deleted?: boolean }
 
 export interface Run {
   id: string
@@ -9,17 +9,19 @@ export interface Run {
   dur: number // Sekunden in Bewegung
   elev?: number // Höhenmeter
   hr?: number // Ø Puls
+  hrMax?: number // höchster Puls
   note?: string
   source: 'manual' | 'hc'
   app?: string // Ursprungs-App bei Health Connect
   best?: Record<string, number> // schnellste Teilstrecken: Meter -> Sekunden
   kudos?: string[]
+  photos?: string[] // Kennungen in der Sammlung photos
   deleted?: boolean // von Hand entfernt
   gone?: boolean // in Health Connect nicht mehr vorhanden
 }
 
 // ---------- Kalender (immer in der Ortszeit des Laufs) ----------
-const DAY = 86400000
+export const DAY = 86400000
 const local = (r: Run) => r.start + r.tz * 60000
 export const nowLocal = () => Date.now() - new Date().getTimezoneOffset() * 60000
 /** Fortlaufende Tagesnummer */
@@ -38,7 +40,7 @@ export const minuteOfDay = (r: Run) => Math.floor((local(r) % DAY) / 60000)
 export const YEAR = 2027
 // Für Tests lässt sich der Beginn vorziehen
 const FIRST = Math.floor(Date.parse(import.meta.env.VITE_CHALLENGE_START ?? `${YEAR}-01-01`) / DAY)
-const LAST = Date.UTC(YEAR, 11, 31) / DAY
+export const LAST = Date.UTC(YEAR, 11, 31) / DAY
 export const inChallenge = (r: Run) => dayNo(r) >= FIRST && dayNo(r) <= LAST
 /** Heute, aber nie nach dem letzten Tag: So bleibt nach Silvester der Endstand stehen */
 export const challengeDay = () => Math.min(today(), LAST)
@@ -110,7 +112,6 @@ export function personStats(runs: Run[], now = challengeDay()) {
   const dist = sum(runs, (r) => r.dist)
   const dur = sum(runs, (r) => r.dur)
   const byWeek = new Map<number, number>()
-  const firstWeek = Math.max(weekNo(FIRST), weekNo(now) - 11)
   const weekdays = Array<number>(7).fill(0)
   for (const r of runs) {
     const d = dayNo(r)
@@ -129,10 +130,46 @@ export function personStats(runs: Run[], now = challengeDay()) {
     bestWeek: Math.max(0, ...byWeek.values()),
     weekday: runs.length ? weekdays.indexOf(Math.max(...weekdays)) : null,
     early: runs.filter((r) => minuteOfDay(r) < 8 * 60).length,
-    weeks: Array.from({ length: 12 }, (_, i) => {
-      const w = firstWeek + i
-      return { week: w, dist: byWeek.get(w) ?? 0, now: w === weekNo(now) }
-    }),
+  }
+}
+
+// ---------- Laufpunkte ----------
+export const round1 = (n: number) => Math.round(n * 10) / 10
+/** Grundpunkte eines Laufs: km × (km/h)² / 100, auf eine Nachkommastelle */
+export const runPoints = (r: Pick<Run, 'dist' | 'dur'>) => round1(((r.dist / 1000) * ((r.dist / r.dur) * 3.6) ** 2) / 100)
+export const totalPoints = (runs: Run[]) => round1(sum(runs, runPoints))
+
+// ---------- Verlauf ----------
+export type Trend = 'pace' | 'hr' | 'dist' | 'points'
+export type Range = 'weeks' | 'months' | 'year'
+export interface Bucket { from: number; to: number; runs: number; value: number | null }
+
+/** Werte je Tag (4 Wochen), je Woche (3 Monate) oder je Monat (Jahr); null = keine Daten */
+export function trend(runs: Run[], what: Trend, range: Range, now = challengeDay()): Bucket[] {
+  const spans: { from: number; to: number }[] = []
+  if (range === 'weeks') {
+    const first = Math.max(FIRST, now - 27)
+    for (let i = 0; i < 28; i++) spans.push({ from: first + i, to: first + i })
+  } else if (range === 'months') {
+    const first = Math.max(weekNo(FIRST), weekNo(now) - 12)
+    for (let i = 0; i < 13; i++) spans.push({ from: weekStart(first + i), to: weekStart(first + i) + 6 })
+  } else {
+    for (let m = 0; m < 12; m++) spans.push({ from: Date.UTC(YEAR, m, 1) / DAY, to: Date.UTC(YEAR, m + 1, 1) / DAY - 1 })
+  }
+  return spans.map((s) => {
+    const mine = runs.filter((r) => dayNo(r) >= s.from && dayNo(r) <= s.to)
+    return { ...s, runs: mine.length, value: mine.length ? trendValue(mine, what) : null }
+  })
+}
+function trendValue(runs: Run[], what: Trend): number | null {
+  switch (what) {
+    case 'dist': return sum(runs, (r) => r.dist) / 1000
+    case 'points': return totalPoints(runs)
+    case 'pace': return sum(runs, (r) => r.dur) / (sum(runs, (r) => r.dist) / 1000)
+    case 'hr': { // nach Dauer gewichtet
+      const measured = runs.filter((r) => r.hr)
+      return measured.length ? sum(measured, (r) => r.hr! * r.dur) / sum(measured, (r) => r.dur) : null
+    }
   }
 }
 
@@ -146,6 +183,8 @@ export function fmtTime(sec: number) {
   const ss = String(s % 60).padStart(2, '0')
   return h ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`
 }
+export const fmtPace = (r: Pick<Run, 'dist' | 'dur'>) => fmtTime(r.dur / (r.dist / 1000)) + ' /km'
+export const fmtPts = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 })
 export const fmtHours = (sec: number) => {
   const min = Math.round(sec / 60)
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`

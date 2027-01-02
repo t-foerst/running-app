@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Badge, Scoreboard } from './badges'
+import type { Duel } from './duels'
 import type { Person, Run } from './model'
 
 export interface Data {
@@ -10,6 +11,7 @@ export interface Data {
   runsOf: Map<string, Run[]>
   badges: Badge[]
   score: Scoreboard
+  duels: Duel[]
   logout: () => void
   /** Neues Gruppenpasswort für dieses Gerät merken */
   changeGroup: (password: string) => void
@@ -38,6 +40,7 @@ export const back = () => (history.length > 1 ? history.back() : go(''))
 
 const COLORS = ['#b3341d', '#1f6b52', '#2f5d9b', '#8a5a0b', '#7b3f86', '#0f6d78', '#a23563', '#55642a']
 export function Avatar({ p, size = 40 }: { p?: Person; size?: number }) {
+  if (p?.photo) return <img className="avatar" src={p.photo} alt="" width={size} height={size} />
   const hash = [...(p?.id ?? '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
   return (
     <span className="avatar" aria-hidden style={{ width: size, height: size, fontSize: size * (p?.emoji ? 0.55 : 0.48), background: COLORS[hash % COLORS.length] }}>

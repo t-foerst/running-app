@@ -91,7 +91,7 @@ describe('Monatsrückblick', () => {
   it('vergleicht mit dem Vormonat und ignoriert spätere Läufe', () => {
     const r = recap('2027-02', people, runsOf, [ten])
     expect([r.dist, r.before, r.count]).toEqual([30000, 10000, 2])
-    expect(r.text).toBe('Im Februar seid ihr zusammen 30,0 km gelaufen, verteilt auf 2 Läufe. Das sind 200 % mehr als im Januar. Am weitesten kam Anna mit 20,0 km. Die Challenge führt Anna mit 30 Punkten an.')
+    expect(r.text).toBe('Im Februar seid ihr zusammen 30,0 km gelaufen, verteilt auf 2 Läufe. Das sind 200 % mehr als im Januar. Am weitesten kam Anna mit 20,0 km. Die Challenge führt Anna mit 65,7 Punkten an.')
   })
   it('leerer Monat', () => expect(recap('2027-04', people, new Map(), [ten]).text).toContain('niemand gelaufen'))
 })

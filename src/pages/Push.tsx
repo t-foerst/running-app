@@ -29,7 +29,7 @@ export function PushCard({ compact }: { compact?: boolean }) {
     return (
       <section className="notice">
         <b>Mitbekommen, wenn jemand läuft?</b>
-        <span>Wir melden uns bei Läufen, Abzeichen, Applaus und zum Monatsrückblick.</span>
+        <span>Wir melden uns bei Läufen, Abzeichen, Applaus, Duellen und zum Monatsrückblick.</span>
         {err && <p className="error" role="alert">{err}</p>}
         <div className="row tight">
           <button className="btn primary" disabled={busy} onClick={() => set(ALL_ON)}>Einschalten</button>

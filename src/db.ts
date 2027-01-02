@@ -1,11 +1,12 @@
 import { initializeApp } from 'firebase/app'
 import { connectAuthEmulator, indexedDBLocalPersistence, browserLocalPersistence, initializeAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth'
 import {
-  arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocsFromCache,
+  arrayRemove, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocsFromCache,
   initializeFirestore, onSnapshot, persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc,
-  Timestamp, updateDoc, where, writeBatch, CACHE_SIZE_UNLIMITED, type DocumentData, type DocumentSnapshot,
+  FieldPath, Timestamp, updateDoc, where, writeBatch, CACHE_SIZE_UNLIMITED, type DocumentData, type DocumentSnapshot,
 } from 'firebase/firestore'
 import type { Badge } from './badges'
+import type { Duel } from './duels'
 import { normName, type Person, type Run } from './model'
 
 // Kein Geheimnis: Diese Werte stehen bei jeder Firebase-Webseite im Quelltext.
@@ -37,6 +38,8 @@ export const ready = new Promise<string>((resolve, reject) => {
 const people = collection(db, 'people')
 const runs = collection(db, 'runs')
 const badges = collection(db, 'badges')
+const photos = collection(db, 'photos')
+const duels = collection(db, 'duels')
 
 type Fail = (e: Error) => void
 const withId = <T,>(d: DocumentSnapshot<DocumentData>) => ({ ...d.data(), id: d.id }) as T
@@ -47,6 +50,9 @@ export const watchPeople = (cb: (p: Person[], fromServer: boolean) => void, fail
 
 export const watchBadges = (cb: (b: Badge[]) => void, fail: Fail) =>
   onSnapshot(badges, (s) => cb(s.docs.map((d) => withId<Badge>(d)).sort((a, b) => a.order - b.order)), fail)
+
+export const watchDuels = (cb: (d: Duel[]) => void, fail: Fail) =>
+  onSnapshot(duels, (s) => cb(s.docs.map((d) => withId<Duel>(d)).sort((a, b) => b.start - a.start)), fail)
 
 /**
  * Alle Läufe beobachten, ohne sie bei jedem Öffnen neu zu laden (das Gratis-Kontingent
@@ -98,19 +104,66 @@ export async function joinAs(name: string, known: Person[]): Promise<string> {
   await setDoc(doc(people, id), { name: clean, emoji: '', createdAt: serverTimestamp() })
   return id
 }
-export const setEmoji = (id: string, emoji: string) => updateDoc(doc(people, id), { emoji })
+/** Ein Emoji ersetzt das eigene Foto und umgekehrt */
+export const setEmoji = (id: string, emoji: string) => updateDoc(doc(people, id), { emoji, photo: deleteField() })
+export const setPhoto = (id: string, photo: string) => updateDoc(doc(people, id), { photo })
 export const renamePerson = (id: string, name: string) => updateDoc(doc(people, id), { name })
 export const removePerson = (id: string) => updateDoc(doc(people, id), { deleted: true })
 
-export type RunInput = Pick<Run, 'start' | 'tz' | 'dist' | 'dur' | 'elev' | 'note'>
-export const addRun = (person: string, r: RunInput) =>
-  setDoc(doc(runs), { ...r, person, source: 'manual', updatedAt: serverTimestamp() })
+export type RunInput = Pick<Run, 'start' | 'tz' | 'dist' | 'dur' | 'elev' | 'hr' | 'hrMax' | 'note'>
+export const addRun = (person: string, r: RunInput, pictures: string[] = []) => {
+  const ref = doc(runs)
+  const batch = writeBatch(db)
+  batch.set(ref, { ...r, person, source: 'manual', updatedAt: serverTimestamp(), ...(pictures.length && { photos: putPhotos(batch, ref.id, pictures) }) })
+  return batch.commit()
+}
 export const editRun = (id: string, r: Partial<RunInput>) =>
   updateDoc(doc(runs, id), {
     ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === undefined ? deleteField() : v])),
     updatedAt: serverTimestamp(),
   })
-export const removeRun = (id: string) => updateDoc(doc(runs, id), { deleted: true, updatedAt: serverTimestamp() })
+export const removeRun = (r: Run) => {
+  const batch = writeBatch(db)
+  for (const id of r.photos ?? []) batch.delete(doc(photos, id))
+  batch.update(doc(runs, r.id), { deleted: true, photos: deleteField(), updatedAt: serverTimestamp() })
+  return batch.commit()
+}
+
+// ---------- Bilder ----------
+// Liegen als verkleinerte JPEGs in Firestore, weil Firebase Storage nicht mehr gratis ist.
+// Der Lauf kennt nur die Kennungen; geladen wird ein Bild erst, wenn es zu sehen ist.
+function putPhotos(batch: ReturnType<typeof writeBatch>, run: string, pictures: string[]): string[] {
+  return pictures.map((data) => {
+    const ref = doc(photos)
+    batch.set(ref, { run, data, createdAt: serverTimestamp() })
+    return ref.id
+  })
+}
+export const addPhotos = (run: string, pictures: string[]) => {
+  const batch = writeBatch(db)
+  batch.update(doc(runs, run), { photos: arrayUnion(...putPhotos(batch, run, pictures)), updatedAt: serverTimestamp() })
+  return batch.commit()
+}
+export const removePhoto = (run: string, id: string) => {
+  const batch = writeBatch(db)
+  batch.delete(doc(photos, id))
+  batch.update(doc(runs, run), { photos: arrayRemove(id), updatedAt: serverTimestamp() })
+  return batch.commit()
+}
+/** Bilder ändern sich nie, der lokale Cache genügt also */
+export async function loadPhoto(id: string): Promise<string | null> {
+  const ref = doc(photos, id)
+  const cached = await getDocFromCache(ref).catch(() => null)
+  const d = cached?.exists() ? cached : await getDoc(ref)
+  return (d.data()?.data as string | undefined) ?? null
+}
+
+// ---------- Duelle ----------
+export const addDuel = (d: Omit<Duel, 'id' | 'answers' | 'cancelled'>) =>
+  setDoc(doc(duels), { ...d, answers: {}, createdAt: serverTimestamp() })
+export const answerDuel = (id: string, person: string, answer: 'yes' | 'no') =>
+  updateDoc(doc(duels, id), new FieldPath('answers', person), answer)
+export const cancelDuel = (id: string) => updateDoc(doc(duels, id), { cancelled: true })
 export const toggleKudos = (r: Run, me: string) =>
   updateDoc(doc(runs, r.id), {
     kudos: r.kudos?.includes(me) ? arrayRemove(me) : arrayUnion(me),

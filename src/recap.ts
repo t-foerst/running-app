@@ -1,5 +1,6 @@
 import { scoreboard, type Badge } from './badges'
-import { dayNo, fastest, fmtKm, fmtTime, monthKey, personStats, sum, today, YEAR, type Person, type Run } from './model'
+import { duelPoints, type Duel } from './duels'
+import { dayNo, fastest, fmtKm, fmtPts, fmtTime, monthKey, personStats, round1, sum, today, YEAR, type Person, type Run } from './model'
 
 export const monthName = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString('de-DE', { timeZone: 'UTC', month: 'long' })
 const inMonth = (r: Run, m: string) => monthKey(dayNo(r)) === m
@@ -13,12 +14,13 @@ export function finishedMonths(now = today()): string[] {
 export interface Winner { label: string; who: Person[]; value: string }
 
 /** runsOf: alle Läufe der Challenge je Person, chronologisch */
-export function recap(month: string, people: Person[], runsOf: Map<string, Run[]>, badges: Badge[]) {
+export function recap(month: string, people: Person[], runsOf: Map<string, Run[]>, badges: Badge[], duels: Duel[] = []) {
   const upTo = (m: string) => new Map(people.map((p) => [p.id, (runsOf.get(p.id) ?? []).filter((r) => monthKey(dayNo(r)) <= m)]))
   const i = Number(month.slice(5))
   const previous = i > 1 ? `${month.slice(0, 5)}${String(i - 1).padStart(2, '0')}` : null
-  const end = scoreboard(badges, upTo(month)).points
-  const start = previous ? scoreboard(badges, upTo(previous)).points : new Map<string, number>()
+  const pointsAt = (m: string) => scoreboard(badges, upTo(m), duelPoints(duels.filter((d) => monthKey(d.end) <= m), runsOf)).points
+  const end = pointsAt(month)
+  const start = previous ? pointsAt(previous) : new Map<string, number>()
   const rows = people.map((p) => {
     const all = runsOf.get(p.id) ?? []
     const runs = all.filter((r) => inMonth(r, month))
@@ -26,7 +28,7 @@ export function recap(month: string, people: Person[], runsOf: Map<string, Run[]
       p, runs, s: personStats(runs),
       before: previous ? sum(all.filter((r) => inMonth(r, previous)), (r) => r.dist) : 0,
       // Ein verlorener Wanderpokal kann Punkte kosten
-      gained: (end.get(p.id) ?? 0) - (start.get(p.id) ?? 0),
+      gained: round1((end.get(p.id) ?? 0) - (start.get(p.id) ?? 0)),
       points: end.get(p.id) ?? 0,
     }
   })
@@ -45,7 +47,7 @@ export function recap(month: string, people: Person[], runsOf: Map<string, Run[]
     ...win('Schnellste 5 km', time(5000), (v) => fmtTime(-v)),
     ...win('Schnellste 10 km', time(10000), (v) => fmtTime(-v)),
     ...win('Meiste Höhenmeter', (r) => r.s.elev, (v) => Math.round(v).toLocaleString('de-DE')),
-    ...win('Meiste neue Punkte', (r) => Math.max(0, r.gained), (v) => v.toLocaleString('de-DE')),
+    ...win('Meiste neue Punkte', (r) => Math.max(0, r.gained), fmtPts),
   ]
   const dist = sum(rows, (r) => r.s.dist)
   const before = sum(rows, (r) => r.before)
@@ -65,7 +67,7 @@ export function recap(month: string, people: Person[], runsOf: Map<string, Run[]
     if (top) out.push(`Am weitesten kam${top.who.length > 1 ? 'en' : ''} ${names(top.who)} mit ${top.value}.`)
     if (standing[0]) {
       const lead = standing.filter((r) => r.points === standing[0].points).map((r) => r.p)
-      out.push(`Die Challenge führ${lead.length > 1 ? 'en' : 't'} ${names(lead)} mit ${standing[0].points.toLocaleString('de-DE')} Punkten an.`)
+      out.push(`Die Challenge führ${lead.length > 1 ? 'en' : 't'} ${names(lead)} mit ${fmtPts(standing[0].points)} Punkten an.`)
     }
     return out.join(' ')
   }

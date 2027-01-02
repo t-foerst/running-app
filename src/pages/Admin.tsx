@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { DEFAULT_BADGES, describe, evaluate, METRIC, pointsUnit, RECORD, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
+import { DEFAULT_BADGES, describe, evaluate, METRIC, pointsUnit, RECORD, RETIRED, WINDOW, type Badge, type Metric, type RecordKind, type Rule, type Window } from '../badges'
 import { adminLogin, adminLogout, deleteBadge, getAccess, isDenied, newBadgeId, normPassword, removePerson, renamePerson, saveAccess, saveBadge, type Access } from '../db'
 import { fmtClock, fmtTime, normName, parseTime, type Person } from '../model'
 import { Avatar, back, ConfirmButton, Field, go, Page, parseNum, useData } from '../ui'
@@ -42,21 +42,25 @@ function Gate({ onOk }: { onOk: () => void }) {
 function Overview({ onLogout }: { onLogout: () => void }) {
   const { badges, people, write } = useData()
   const missing = DEFAULT_BADGES.filter((d) => !badges.some((b) => b.id === d.id))
+  const retired = badges.filter((b) => b.active && RETIRED.includes(b.id))
   return (
     <Page title="Admin-Bereich" sub action={<button className="btn" onClick={onLogout}>Abmelden</button>}>
       <div className="row between"><h2>Abzeichen</h2><a className="btn primary" href="#/admin/new">Neues Abzeichen</a></div>
       <p className="muted">Änderungen gelten sofort und rückwirkend: Alle Punkte werden aus den Läufen neu berechnet.</p>
+      {missing.length + retired.length > 0 && (
+        <section className="notice">
+          <b>Standard-Abzeichen haben sich geändert</b>
+          {missing.length > 0 && <span>Neu: {missing.map((b) => b.name).join(', ')}</span>}
+          {retired.length > 0 && <span>Wird abgeschaltet: {retired.map((b) => b.name).join(', ')}</span>}
+          <button className="btn primary" onClick={() => write(Promise.all([...missing, ...retired.map((b) => ({ ...b, active: false }))].map(saveBadge)), 'Abzeichen aktualisiert.')}>Übernehmen</button>
+        </section>
+      )}
       <ul className="admin-list">
         {badges.map((b) => (
           <li key={b.id}><a href={'#/admin/' + b.id}><Coin b={b} off={!b.active} /><div><b>{b.name}</b><span>{describe(b.rule)}</span></div>
             <span className="pts"><strong>{b.points}</strong>{b.active ? pointsUnit(b) : 'aus'}</span></a></li>
         ))}
       </ul>
-      {missing.length > 0 && (
-        <button className="btn wide" onClick={() => write(Promise.all(missing.map(saveBadge)), 'Standard-Abzeichen hinzugefügt.')}>
-          {missing.length === 1 ? 'Fehlendes Standard-Abzeichen' : `${missing.length} fehlende Standard-Abzeichen`} hinzufügen
-        </button>
-      )}
       <h2>Personen</h2>
       <ul className="admin-list">{people.map((p) => <PersonRow key={p.id} p={p} />)}</ul>
       <h2>Passwörter</h2>
@@ -123,6 +127,7 @@ function PersonRow({ p }: { p: Person }) {
 
 const TYPES: [Rule['type'], string][] = [
   ['sum', 'Menge erreichen (km, Läufe, Höhenmeter …)'],
+  ['weekly', 'Läufe pro Woche (Stufen)'],
   ['streak', 'Serie: Tage oder Wochen in Folge'],
   ['time', 'Strecke unter einer Zeit laufen'],
   ['record', 'Rekord der Gruppe (Wanderpokal)'],
@@ -142,7 +147,8 @@ function BadgeForm({ old }: { old?: Badge }) {
     metric: r?.type === 'sum' ? r.metric : ('km' as Metric),
     window: r?.type === 'sum' ? r.window : ('run' as Window),
     unit: r?.type === 'streak' ? r.unit : ('day' as 'day' | 'week'),
-    perWeek: String(r?.type === 'streak' ? r.perWeek : 2),
+    perWeek: String(r?.type === 'streak' ? r.perWeek : r?.type === 'record' ? r.perWeek ?? 4 : 2),
+    top: r?.type === 'weekly' ? String(r.max ?? '') : '',
     km: String(r && 'km' in r ? r.km : 10).replace('.', ','),
     max: r?.type === 'time' ? fmtTime(r.maxSec) : '59:59',
     what: r?.type === 'record' ? r.what : ('fastest' as RecordKind),
@@ -151,7 +157,7 @@ function BadgeForm({ old }: { old?: Badge }) {
   })
   const [err, setErr] = useState('')
   const put = (x: Partial<typeof f>) => { setErr(''); setF({ ...f, ...x }) }
-  const text = (k: 'name' | 'emoji' | 'desc' | 'points' | 'limit' | 'min' | 'perWeek' | 'km' | 'max' | 'from' | 'to') => ({
+  const text = (k: 'name' | 'emoji' | 'desc' | 'points' | 'limit' | 'min' | 'perWeek' | 'top' | 'km' | 'max' | 'from' | 'to') => ({
     value: f[k], onChange: (e: { target: { value: string } }) => put({ [k]: e.target.value }),
   })
 
@@ -160,6 +166,12 @@ function BadgeForm({ old }: { old?: Badge }) {
     const min = parseNum(f.min), km = parseNum(f.km), perWeek = parseNum(f.perWeek)
     switch (f.type) {
       case 'sum': return min > 0 ? { type: 'sum', metric: f.metric, window: f.window, min } : 'Der Zielwert muss größer als 0 sein.'
+      case 'weekly': {
+        const top = f.top.trim() ? parseNum(f.top) : undefined
+        if (!Number.isInteger(min) || min < 1) return 'Die Anzahl der Läufe muss eine ganze Zahl ab 1 sein.'
+        if (top !== undefined && !(Number.isInteger(top) && top >= min)) return '„Bis“ muss leer oder mindestens so groß wie „Ab“ sein.'
+        return { type: 'weekly', min, ...(top !== undefined && { max: top }) }
+      }
       case 'streak':
         if (!Number.isInteger(min) || min < 1) return 'Die Länge der Serie muss eine ganze Zahl ab 1 sein.'
         if (f.unit === 'week' && !(Number.isInteger(perWeek) && perWeek >= 1 && perWeek <= 7)) return 'Lauftage pro Woche: 1 bis 7.'
@@ -169,7 +181,9 @@ function BadgeForm({ old }: { old?: Badge }) {
         if (!(km > 0)) return 'Bitte eine Strecke in km angeben.'
         return maxSec ? { type: 'time', km, maxSec } : 'Bitte die Zeit als 59:59 oder 1:45:00 angeben.'
       }
-      case 'record': return f.what !== 'fastest' || km > 0 ? { type: 'record', what: f.what, km: km > 0 ? km : 10 } : 'Bitte eine Strecke in km angeben.'
+      case 'record':
+        if (f.what === 'weeks') return Number.isInteger(perWeek) && perWeek >= 1 ? { type: 'record', what: 'weeks', km: 0, perWeek } : 'Läufe pro Woche: eine ganze Zahl ab 1.'
+        return !['fastest', 'count'].includes(f.what) || km > 0 ? { type: 'record', what: f.what, km: km > 0 ? km : 10 } : 'Bitte eine Strecke in km angeben.'
       case 'clock': {
         if (!f.from || !f.to || f.from === f.to) return 'Bitte zwei verschiedene Uhrzeiten angeben.'
         return Number.isInteger(min) && min >= 1 ? { type: 'clock', from: toMin(f.from), to: toMin(f.to), min } : 'Die Anzahl der Läufe muss eine ganze Zahl ab 1 sein.'
@@ -221,6 +235,10 @@ function BadgeForm({ old }: { old?: Badge }) {
           <Field label="Was"><Select value={f.metric} options={METRIC} onChange={(metric) => put({ metric })} /></Field>
           <Field label="Zeitraum"><Select value={f.window} options={WINDOW} onChange={(window) => put({ window })} /></Field>
         </div>}
+        {f.type === 'weekly' && <div className="two">
+          <Field label="Läufe ab"><input inputMode="numeric" {...text('min')} /></Field>
+          <Field label="bis" hint="Leer: nach oben offen"><input inputMode="numeric" {...text('top')} /></Field>
+        </div>}
         {f.type === 'streak' && <div className="three">
           <Field label="Länge"><input inputMode="numeric" {...text('min')} /></Field>
           <Field label="Einheit"><Select value={f.unit} options={{ day: 'Tage', week: 'Wochen' }} onChange={(unit) => put({ unit })} /></Field>
@@ -232,7 +250,8 @@ function BadgeForm({ old }: { old?: Badge }) {
         </div>}
         {f.type === 'record' && <>
           <Field label="Rekord" hint="Gehört immer genau einer Person und wechselt, sobald jemand besser ist."><Select value={f.what} options={RECORD} onChange={(what) => put({ what })} /></Field>
-          {f.what === 'fastest' && <Field label="Strecke in km"><input inputMode="decimal" {...text('km')} /></Field>}
+          {f.what === 'weeks' && <Field label="Läufe pro Woche, mindestens"><input inputMode="numeric" {...text('perWeek')} /></Field>}
+          {(f.what === 'fastest' || f.what === 'count') && <Field label={f.what === 'count' ? 'Mindestlänge in km' : 'Strecke in km'}><input inputMode="decimal" {...text('km')} /></Field>}
         </>}
         {f.type === 'clock' && <div className="three">
           <Field label="Start ab"><input type="time" {...text('from')} /></Field>

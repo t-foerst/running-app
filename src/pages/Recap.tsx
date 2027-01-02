@@ -1,4 +1,4 @@
-import { dayDate, fmtKm, today } from '../model'
+import { dayDate, fmtKm, fmtPts, today } from '../model'
 import { finishedMonths, monthName, names, recap } from '../recap'
 import { Avatar, Page, useData } from '../ui'
 
@@ -16,9 +16,9 @@ export function RecapList() {
 }
 
 export function RecapPage({ month }: { month: string }) {
-  const { people, runsOf, badges, me } = useData()
+  const { people, runsOf, badges, me, duels } = useData()
   if (!finishedMonths().includes(month)) return <Page title="Rückblick" sub><p>Diesen Rückblick gibt es (noch) nicht.</p></Page>
-  const r = recap(month, people, runsOf, badges)
+  const r = recap(month, people, runsOf, badges, duels)
   const mine = r.rows.find((x) => x.p.id === me)
   const diff = mine ? mine.s.dist - mine.before : 0
   return (
@@ -34,7 +34,7 @@ export function RecapPage({ month }: { month: string }) {
         {mine.runs.length ? <dl className="facts">
           <div><dt>Kilometer</dt><dd>{fmtKm(mine.s.dist)}{mine.before > 0 && <small>{fmtKm(Math.abs(diff))} km {diff >= 0 ? 'mehr' : 'weniger'} als im Vormonat</small>}</dd></div>
           <div><dt>Läufe</dt><dd>{mine.s.count}<small>an {mine.s.days} {mine.s.days === 1 ? 'Tag' : 'Tagen'}</small></dd></div>
-          <div><dt>Punkte</dt><dd>{mine.gained > 0 ? '+' : ''}{mine.gained.toLocaleString('de-DE')}</dd></div>
+          <div><dt>Punkte</dt><dd>{mine.gained > 0 ? '+' : ''}{fmtPts(mine.gained)}</dd></div>
         </dl> : <p className="muted">Kein Lauf in diesem Monat. Nächstes Mal!</p>}
       </>}
       {r.winners.length > 0 && <>
@@ -44,7 +44,7 @@ export function RecapPage({ month }: { month: string }) {
       {r.standing.length > 0 && <>
         <h2>Stand der Challenge Ende {monthName(month)}</h2>
         <ol className="board">{r.standing.slice(0, 5).map((x) => (
-          <li key={x.p.id}><a href={'#/p/' + x.p.id}><span className="rank">{r.standing.filter((y) => y.points > x.points).length + 1}</span><Avatar p={x.p} size={36} /><b>{x.p.name}</b><span className="board-val"><strong>{x.points.toLocaleString('de-DE')}</strong> Punkte</span></a></li>
+          <li key={x.p.id}><a href={'#/p/' + x.p.id}><span className="rank">{r.standing.filter((y) => y.points > x.points).length + 1}</span><Avatar p={x.p} size={36} /><b>{x.p.name}</b><span className="board-val"><strong>{fmtPts(x.points)}</strong> Punkte</span></a></li>
         ))}</ol>
       </>}
     </Page>

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { dayStreak, fastest, fmtKm, fmtTime, inPeriod, sum, YEAR, type Period, type Run } from '../model'
+import { dayStreak, fastest, fmtKm, fmtPace, fmtPts, fmtTime, inPeriod, sum, totalPoints, YEAR, type Period, type Run } from '../model'
 import { ChallengeLink } from './Final'
 import { Avatar, Page, Segments, useData } from '../ui'
 
-type By = 'points' | 'dist' | 'count' | 'streak' | '5' | '10'
-const OPTIONS: [By, string][] = [['points', 'Punkte'], ['dist', 'Kilometer'], ['count', 'Läufe'], ['streak', 'Tagesserie'], ['5', '5 km'], ['10', '10 km']]
+type By = 'points' | 'runs' | 'dist' | 'count' | 'streak' | '5' | '10'
+const OPTIONS: [By, string][] = [['points', 'Punkte'], ['runs', 'Laufpunkte'], ['dist', 'Kilometer'], ['count', 'Läufe'], ['streak', 'Tagesserie'], ['5', '5 km'], ['10', '10 km']]
 const PERIODS: [Period, string][] = [['week', 'Woche'], ['month', 'Monat'], ['all', 'Ganz ' + YEAR]]
 
 export function Board() {
@@ -15,11 +15,12 @@ export function Board() {
 
   const rate = (runs: Run[], id: string): { v: number; text: string; unit: string } | null => {
     switch (by) {
-      case 'points': { const v = score.points.get(id) ?? 0; return { v, text: v.toLocaleString('de-DE'), unit: 'Punkte' } }
+      case 'points': { const v = score.points.get(id) ?? 0; return { v, text: fmtPts(v), unit: 'Punkte' } }
+      case 'runs': { const v = totalPoints(runs); return { v, text: fmtPts(v), unit: 'Punkte' } }
       case 'dist': { const v = sum(runs, (r) => r.dist); return { v, text: fmtKm(v), unit: 'km' } }
       case 'count': return { v: runs.length, text: String(runs.length), unit: runs.length === 1 ? 'Lauf' : 'Läufe' }
       case 'streak': { const v = dayStreak(runs).current; return { v, text: String(v), unit: v === 1 ? 'Tag' : 'Tage' } }
-      default: { const f = fastest(runs, +by * 1000); return f && { v: 1e6 / f.sec, text: fmtTime(f.sec), unit: `auf ${by} km` } }
+      default: { const f = fastest(runs, +by * 1000); return f && { v: 1e6 / f.sec, text: fmtTime(f.sec), unit: fmtPace({ dist: +by * 1000, dur: f.sec }) } }
     }
   }
   const rows = people
@@ -32,6 +33,7 @@ export function Board() {
       <Segments label="Wertung" value={by} options={OPTIONS} onChange={setBy} />
       {!timeless && <Segments label="Zeitraum" value={period} options={PERIODS} onChange={setPeriod} />}
       {by === 'streak' && <p className="muted">Tage in Folge, Stand heute.</p>}
+      {by === 'points' && <p className="muted">Laufpunkte, Abzeichen und Duelle zusammen.</p>}
       <ol className="board">
         {rows.map(({ p, r }) => {
           const rank = r && r.v > 0 ? rows.filter((x) => (x.r?.v ?? 0) > r.v).length + 1 : null

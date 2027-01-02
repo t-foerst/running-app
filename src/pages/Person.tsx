@@ -1,24 +1,28 @@
 import { useState } from 'react'
-import { setEmoji } from '../db'
-import { DISTANCES, dayDate, fastest, fmtDay, dayNo, fmtHours, fmtKm, fmtTime, inPeriod, personStats, sum, weekStart, WEEKDAYS, YEAR } from '../model'
+import { setEmoji, setPhoto } from '../db'
+import { wins } from '../duels'
+import { portrait } from '../image'
+import { DISTANCES, fastest, fmtDay, dayNo, fmtHours, fmtKm, fmtPts, fmtTime, inPeriod, isOver, personStats, sum, WEEKDAYS, YEAR } from '../model'
 import { isApp } from '../native'
-import { Page, useData, Version } from '../ui'
-import { Coin } from './Badges'
+import { Avatar, Page, useData, Version } from '../ui'
+import { Coin, PointParts } from './Badges'
 import { RunCard } from './Feed'
 import { HealthCard } from './Health'
 import { PushCard } from './Push'
+import { TrendChart } from './Trend'
 import { UpdateCard } from './Update'
 
 const EMOJIS = ['', '🦊', '🐢', '🐇', '🦄', '🐻', '🐸', '🦅', '🐆', '🦔', '🐧', '🦖', '🐙', '🌵', '🍕', '🥨', '🚀', '👻']
 
 export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
-  const { person, runsOf, score, badges, me, logout, write } = useData()
+  const { person, runsOf, score, badges, duels, me, logout, write } = useData()
   const [limit, setLimit] = useState(10)
   const p = person(id)
   if (!p) return <Page title="Nicht gefunden" sub><p>Diese Person gibt es nicht (mehr).</p></Page>
   const runs = runsOf.get(id) ?? []
   const s = personStats(runs)
   const own = id === me
+  const duel = wins(duels, id, runsOf)
   const got = badges.filter((b) => score.earned.get(id)?.get(b.id)?.count)
   const per = (x: 'week' | 'month') => fmtKm(sum(runs.filter((r) => inPeriod(r, x)), (r) => r.dist))
   const facts: [string, string, string?][] = [
@@ -31,24 +35,29 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
     ['Aktuelle Serie', `${s.streak.current} ${s.streak.current === 1 ? 'Tag' : 'Tage'}`, `Längste: ${s.streak.longest}`],
     ['Liebster Lauftag', s.weekday === null ? '–' : WEEKDAYS[s.weekday]],
     ['Vor 8 Uhr gestartet', `${s.early} mal`],
+    ['Duelle gewonnen', duel.played ? `${duel.won} von ${duel.played}` : '–'],
     ['In Marathons', (s.dist / 42195).toLocaleString('de-DE', { maximumFractionDigits: 1 })],
   ]
   return (
     <Page title={own ? 'Ich' : p.name} sub={sub}>
       <section className="bib">
-        <span className="bib-event">{p.emoji} {p.name}</span>
+        <span className="bib-event">{!p.photo && p.emoji} {p.name}</span>
+        {p.photo && <Avatar p={p} size={88} />}
         <strong className="bib-no">{fmtKm(s.dist)}</strong>
         <span className="bib-unit">Kilometer in {YEAR}</span>
         <div className="bib-row">
           <span><b>{per('week')}</b> Woche</span><span><b>{per('month')}</b> Monat</span><span><b>{s.count}</b> {s.count === 1 ? 'Lauf' : 'Läufe'}</span>
-          <span><b>{(score.points.get(id) ?? 0).toLocaleString('de-DE')}</b> Punkte</span>
+          <span><b>{fmtPts(score.points.get(id) ?? 0)}</b> Punkte</span>
         </div>
       </section>
 
+      <PointParts id={id} />
+      {!own && !isOver() && <a className="btn wide" href={'#/duel-new/' + id}>{p.name} herausfordern</a>}
+
       {own && isApp && <HealthCard />}
 
-      <h2>Kilometer pro Woche</h2>
-      <WeekChart weeks={s.weeks} />
+      <h2>Verlauf</h2>
+      <TrendChart runs={runs} />
 
       <h2>Bestzeiten</h2>
       <dl className="bests">
@@ -69,6 +78,7 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
           {got.map((b) => { const n = score.earned.get(id)!.get(b.id)!.count; return <li key={b.id}><Coin b={b} /><span>{b.name}{n > 1 && ` ×${n}`}</span></li> })}
         </ul>
       ) : <p className="muted">Noch keine.</p>}
+      <a className="btn wide" href="#/badges">Alle Abzeichen ansehen</a>
 
       <h2>Läufe</h2>
       {runs.length === 0 && <p className="muted">Noch keine.</p>}
@@ -80,8 +90,9 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
           <PushCard />
           <UpdateCard />
           <h2>Dein Bild</h2>
+          <PortraitButton id={id} has={!!p.photo} />
           <div className="chips">
-            {EMOJIS.map((e) => <button key={e} className="chip" aria-pressed={p.emoji === e} aria-label={e || 'Anfangsbuchstabe'} onClick={() => write(setEmoji(id, e))}>{e || p.name[0].toUpperCase()}</button>)}
+            {EMOJIS.map((e) => <button key={e} className="chip" aria-pressed={!p.photo && p.emoji === e} aria-label={e || 'Anfangsbuchstabe'} onClick={() => write(setEmoji(id, e))}>{e || p.name[0].toUpperCase()}</button>)}
           </div>
           <div className="row">
             <button className="btn" onClick={logout}>Name wechseln</button>
@@ -94,23 +105,21 @@ export function PersonPage({ id, sub }: { id: string; sub?: boolean }) {
   )
 }
 
-function WeekChart({ weeks }: { weeks: { week: number; dist: number; now: boolean }[] }) {
-  const [sel, setSel] = useState(() => Math.max(0, weeks.findIndex((w) => w.now)))
-  const max = Math.max(...weeks.map((w) => w.dist), 1000)
-  const date = (w: number) => dayDate(weekStart(w)).toLocaleDateString('de-DE', { timeZone: 'UTC', day: 'numeric', month: 'short' })
-  const w = weeks[sel]
+function PortraitButton({ id, has }: { id: string; has: boolean }) {
+  const { write } = useData()
+  const [err, setErr] = useState('')
+  const pick = async (input: HTMLInputElement) => {
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    setErr('')
+    try { write(setPhoto(id, await portrait(file)), 'Profilbild gespeichert.') } catch (e) { setErr((e as Error).message) }
+  }
   return (
-    <figure className="chart">
-      <figcaption><strong>{fmtKm(w.dist)} km</strong> {w.now ? 'diese Woche' : `Woche ab ${date(w.week)}`}</figcaption>
-      <div className="cols">
-        {weeks.map((x, i) => (
-          <button key={x.week} aria-pressed={i === sel} aria-label={`Woche ab ${date(x.week)}: ${fmtKm(x.dist)} km`}
-            onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => setSel(i)}>
-            <i style={{ height: `${x.dist ? Math.max(2, (x.dist / max) * 100) : 0}%` }} />
-          </button>
-        ))}
-      </div>
-      <div className="axis"><span>{date(weeks[0].week)}</span><span>{date(weeks.at(-1)!.week)}</span></div>
-    </figure>
+    <div className="portrait">
+      <label className="btn file">{has ? 'Anderes Foto wählen' : 'Foto hochladen'}<input type="file" accept="image/*" onChange={(e) => void pick(e.target)} /></label>
+      {err && <p className="error" role="alert">{err}</p>}
+      <p className="muted">{has ? 'Oder stattdessen ein Emoji:' : 'Oder ein Emoji:'}</p>
+    </div>
   )
 }

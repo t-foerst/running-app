@@ -1,4 +1,5 @@
-import { daysLeft, fastest, fmtHours, fmtKm, fmtTime, isOver, personStats, YEAR, type Person, type Run } from '../model'
+import { daysLeft, fastest, fmtHours, fmtKm, fmtPts, fmtTime, isOver, personStats, YEAR, type Person, type Run } from '../model'
+import { wins } from '../duels'
 import { RecapList } from './Recap'
 import { Avatar, Page, useData } from '../ui'
 
@@ -14,10 +15,10 @@ export function ChallengeLink() {
 
 /** Auswertung: bis Silvester Zwischenstand, danach Endstand */
 export function Final() {
-  const { people, runsOf, runs, score, badges } = useData()
+  const { people, runsOf, runs, score, badges, duels } = useData()
   const all = people.map((p) => {
     const mine = runsOf.get(p.id) ?? []
-    return { p, runs: mine, s: personStats(mine), points: score.points.get(p.id) ?? 0,
+    return { p, won: wins(duels, p.id, runsOf).won, runPoints: score.parts.get(p.id)?.runs ?? 0, runs: mine, s: personStats(mine), points: score.points.get(p.id) ?? 0,
       badges: badges.filter((b) => score.earned.get(p.id)?.get(b.id)?.count).length }
   }).filter((x) => x.runs.length > 0)
   type Row = (typeof all)[number]
@@ -27,6 +28,7 @@ export function Final() {
   const cats: [string, (x: Row) => number | null, (v: number) => string][] = [
     ['Meiste Kilometer', (x) => x.s.dist, (v) => fmtKm(v) + ' km'],
     ['Meiste Läufe', (x) => x.s.count, String],
+    ['Meiste Laufpunkte', (x) => x.runPoints, fmtPts],
     ['Meiste Lauftage', (x) => x.s.days, String],
     ['Längste Zeit unterwegs', (x) => x.s.dur, fmtHours],
     ['Längster Lauf', (x) => x.s.longest?.dist ?? null, (v) => fmtKm(v) + ' km'],
@@ -39,6 +41,7 @@ export function Final() {
     ['Schnellster Marathon', time(42195), quick],
     ['Meiste Starts vor 8 Uhr', (x) => x.s.early, String],
     ['Meiste verschiedene Abzeichen', (x) => x.badges, String],
+    ['Meiste gewonnene Duelle', (x) => x.won, String],
   ]
   const left = daysLeft()
   return (
@@ -52,7 +55,7 @@ export function Final() {
             return (
               <li key={p.id} className={'place' + place}>
                 <a href={'#/p/' + p.id}><Avatar p={p} size={place === 1 ? 64 : 50} /><b>{p.name}</b></a>
-                <div><strong>{place}</strong><span>{points.toLocaleString('de-DE')} Punkte</span><span>{fmtKm(s.dist)} km</span></div>
+                <div><strong>{place}</strong><span>{fmtPts(points)} Punkte</span><span>{fmtKm(s.dist)} km</span></div>
               </li>
             )
           })}

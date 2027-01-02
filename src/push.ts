@@ -5,7 +5,10 @@ import { isApp, push } from './native'
 export type Prefs = Record<Kind, boolean>
 const KEY = 'push'
 /** Einstellungen dieses Geräts; null = ausgeschaltet */
-export const pushPrefs = (): Prefs | null => JSON.parse(localStorage.getItem(KEY) ?? 'null')
+export const pushPrefs = (): Prefs | null => {
+  const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Prefs> | null
+  return saved && { ...ALL_ON, ...saved } // später dazugekommene Arten sind erst einmal an
+}
 export const ALL_ON = Object.fromEntries(KINDS.map(([k]) => [k, true])) as Prefs
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)

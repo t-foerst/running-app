@@ -25,10 +25,30 @@ Für ein neues Jahr `YEAR` in `src/model.ts` und `Syncer.kt` ändern.
 | `android/app/src/main/java/` | Kotlin: Health Connect lesen, stündlicher Hintergrund-Abgleich |
 | `firestore.rules`, `tests/rules.mjs` | Zugriffsregeln und ihre Tests |
 | `.github/workflows/release.yml` | Testen, Veröffentlichen, APK-Release |
+| `src/duels.ts` | Duelle: Ablauf, Stand und Punkte, mit Tests |
 
-Punkte und Abzeichen werden nirgends gespeichert, sondern aus Läufen und Regeln berechnet.
+Punkte und Abzeichen werden nirgends gespeichert, sondern aus Läufen, Regeln und Duellen berechnet.
 Änderungen im Admin-Bereich wirken deshalb sofort und rückwirkend. Mehrfach erreichbare Abzeichen
 lassen sich dort pro Person deckeln (`max`), es zählen dann die ersten.
+
+### Punkte
+
+- **Laufpunkte:** km × (km/h)² / 100 je Lauf, auf eine Nachkommastelle gerundet.
+- **Abzeichen:** nach Kategorien sortiert; die Kategorie ergibt sich aus der Regel (`categoryOf`).
+  Bei den Wochenstufen (2 Läufe +3, 3 Läufe +6, … ab 7 Läufen +18) zählt je Woche nur die höchste.
+- **Duelle:** Alle setzen gleich viel, der Sieger bekommt die Einsätze der anderen, bei Gleichstand
+  wird geteilt. Annehmen geht bis zum Ende des ersten Tages, Zusagen sind endgültig. Abgerechnet wird
+  nach dem letzten Tag; später eingehende Läufe aus dem Zeitraum ändern das Ergebnis noch.
+
+Ändern sich die Standard-Abzeichen im Code, bietet der Admin-Bereich an, sie zu übernehmen. Von
+allein ändert sich in der Datenbank nichts.
+
+### Bilder
+
+Profilbilder stehen im Personen-Dokument, Bilder zu Läufen (bis zu 4) in der Sammlung `photos`. Beide
+werden vor dem Hochladen verkleinert (höchstens etwa 40 bzw. 150 KB) und verlieren dabei Ortsangaben.
+Sie liegen in Firestore, weil Firebase Storage nicht mehr zum Gratis-Tarif gehört; dessen 1 GB reicht
+für rund 5000 Bilder.
 
 ## Befehle
 
@@ -57,7 +77,7 @@ Bei Google meldet sich die Pipeline per Workload Identity Federation an (Dienstk
 ## Push-Nachrichten und Rückblick
 
 `.github/workflows/notify.yml` startet tagsüber etwa alle 10 Minuten `server/notify.ts`. Das Skript
-vergleicht die Läufe mit dem letzten Stand (Sammlung `state`) und schickt Neuigkeiten über Firebase
+vergleicht Läufe und Duelle mit dem letzten Stand (Sammlung `state`) und schickt Neuigkeiten über Firebase
 Cloud Messaging an alle Geräte in `devices`, höchstens eine Nachricht je Durchgang. Nachtruhe ist von
 22 bis 8 Uhr. Am Monatsersten kommt der Rückblick, am 1.1.2028 die Auswertung.
 
